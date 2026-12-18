@@ -16,16 +16,20 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "admin:bootstrap": "node --env-file=.env --experimental-strip-types scripts/bootstrap-admin.ts",
+    "admin:reset-password": "node --env-file=.env --experimental-strip-types scripts/reset-admin-password.ts"
   },
   "dependencies": {
     "daisyui": "^5.8.3",
     "drizzle-orm": "^0.45.4",
     "fast-xml-parser": "^5.12.1",
+    "ipaddr.js": "^2.5.0",
     "next": "16.5.3",
     "postgres": "^4.3.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "undici": "^7.30.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
