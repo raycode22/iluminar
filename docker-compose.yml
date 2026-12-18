@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: iluminar
+      POSTGRES_USER: iluminar
+      POSTGRES_PASSWORD: iluminar
+    ports:
+      - "5432:5432"
+    volumes:
+      - iluminar-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iluminar -d iluminar"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  iluminar-postgres:
