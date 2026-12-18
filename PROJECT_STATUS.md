@@ -298,7 +298,43 @@ All 22 candidate feeds were checked sequentially by the application. Each reques
 - All imported source roles remain suggestions until a human reviewer records evidence and a rationale. No editorial orientations, editorial-practice profiles, ownership claims, or article truth assessments were imported or inferred.
 - Language and geography remain unrecorded unless separately verified; CSV coverage/focus notes are not treated as verified geographic metadata.
 - The source directory is not exhaustive. A feed verified once may later change, fail, or become restricted; verification is not a terms review or permission to ingest.
-- The local database has no initial administrator account. Administrator bootstrap/account-lifecycle policy remains unresolved, so protected import and review controls cannot be used until an administrator is provisioned.
-- The existing SSRF fetcher validates DNS results before requests but does not pin the resolved address for the connection; DNS-rebinding and network-egress review remain necessary. The robots parser implements basic allow/disallow matching, not every robots.txt extension or pattern rule.
-- The running local Compose PostgreSQL service was observed listening on all host interfaces with development credentials. It was not restarted or reconfigured during this milestone; restrict its bind address and replace development credentials before use on an untrusted network.
+- No initial administrator account has been created. Use the local one-time bootstrap CLI before protected import or review operations.
+- Feed connections now pin a validated DNS address and revalidate every redirect. Egress filtering and independent security review remain necessary; robots extensions listed in the security architecture are unsupported and fail closed.
+- The local Compose PostgreSQL service now binds to loopback, uses SCRAM for TCP access, and uses a unique rotated local password. The ignored `.env` is mode `0600`; Docker-daemon access remains privileged.
 - Persisted directory/source operations are implemented, but published real-world editorial analysis remains subject to source-by-source evidence review and separate security, legal, accessibility, and methodology review. No production-readiness claim is made.
+
+# Milestone 5.1 — Security and Operational Readiness
+
+## Implemented
+
+- Feed and robots HTTP requests now reject unsafe schemes, URL credentials, malformed hosts, prohibited IPv4/IPv6 ranges, and IPv4-mapped IPv6. DNS results are validated as a complete set and the actual Undici connection lookup is pinned to a validated address while preserving the original hostname for TLS verification. Redirects are manual, limited to five, revalidated, and re-authorized for robots and rate limits on each feed hop.
+- Added focused SSRF tests for reserved/private addresses, URL representations, DNS answer validation, pinned lookup, IPv6 address handling, redirect SSRF, per-hop policy checks, and redirect limits.
+- Robots parsing now selects the longest applicable product-token group, combines equally specific groups, implements wildcard/end-anchor rules and longest-match/Allow-tie behavior, and fails closed on malformed or unsupported directives. HTTP 404 is treated as no published policy; blocked or unavailable policies do not permit feed retrieval.
+- Added atomic PostgreSQL global and per-source hourly request reservations. Robots and feed requests, including redirects, share the same reservations.
+- Added persistent idempotent jobs with per-source serialization, lease tokens, expiry recovery, attempt limits, retry/backoff, and authorization on the claim and execution routes. Successful content persistence and job completion are fenced in one transaction; a successful or failed run does not reactivate an endpoint.
+- Added local-only one-time administrator bootstrap and password recovery CLIs. Bootstrap refuses when an administrator already exists; recovery revokes all active sessions and writes an audit event. No administrator account was created during this work.
+- Added migration `drizzle/0008_chubby_silk_fever.sql` for persistent ingestion jobs and rate-limit windows, including migration of existing per-source rate windows.
+- Rotated the local PostgreSQL role password without displaying it, set `.env` to mode `0600`, enabled SCRAM for TCP connections, and recreated the container without removing its data volume. The host port and active listener are loopback-only.
+- Updated the README, security architecture, operations runbook, and this status document. No source was activated; no broad/live ingestion, deployment, production provisioning, commit, or push was performed.
+
+## Verification
+
+- `corepack pnpm format:check` — passed.
+- `corepack pnpm typecheck` — passed.
+- `corepack pnpm lint` — passed.
+- `corepack pnpm test` — passed: 17 files, 69 tests, with PostgreSQL integration tests enabled against a fresh migrated disposable database.
+- `corepack pnpm test:e2e` — passed: 8 Chromium tests, including unauthenticated rejection for every protected mutation route.
+- `corepack pnpm build` — passed.
+- All migrations, including `0008`, passed against a fresh disposable PostgreSQL database and the existing local database. The disposable database was removed after testing.
+- PostgreSQL exposure check showed only `127.0.0.1:5432`; Compose publishes only `127.0.0.1:5432->5432`. SCRAM accepted the rotated password and rejected the former default credential. `.env` remained Git-ignored with mode `0600`.
+- Both administrator CLI entry points loaded under Node 22 and rejected invalid input before database writes. No real administrator lifecycle was executed.
+- `git diff --check` — passed. The existing local Next.js server returned HTTP 200 after the production build.
+
+## Remaining limitations
+
+- No initial administrator exists yet. An authorized local operator must run `corepack pnpm admin:bootstrap` in a trusted interactive terminal before protected administration is available. Recovery uses `corepack pnpm admin:reset-password`.
+- No autonomous scheduler or worker is configured. The job contract is ready for a reviewed runner, but ingestion remains inactive.
+- The application has no independent production security certification. The current CSP permits inline scripts/styles for the framework, and no external network-egress firewall policy is configured.
+- The local database trusts Unix-socket connections inside the container; Docker-daemon access is privileged. Production secret management, network policy, backups/restoration, monitoring, incident response, MFA, and account-recovery governance remain open.
+- Robots extensions and some nonstandard matching behavior remain unsupported and fail closed. Robots compliance is not legal or terms-of-service approval.
+- Do not infer security or production readiness from successful tests/build. Human security, legal, source-policy, methodology, and accessibility reviews remain required before production deployment or real-source ingestion.
