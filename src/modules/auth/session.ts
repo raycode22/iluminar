@@ -20,6 +20,22 @@ export function createSessionToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+function getSessionToken(request: Request): string | null {
+  const cookie = request.headers.get("cookie");
+  const match = cookie
+    ?.split(";")
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
+  if (!match) return null;
+
+  try {
+    const token = decodeURIComponent(match.slice(match.indexOf("=") + 1));
+    return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function createSession(
   userId: string,
   request: Request,
@@ -46,14 +62,7 @@ export type AuthenticatedUser = {
 export async function getSession(
   request: Request,
 ): Promise<AuthenticatedUser | null> {
-  const cookie = request.headers.get("cookie");
-  if (!cookie) return null;
-  const match = cookie
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
-  if (!match) return null;
-  const token = decodeURIComponent(match.slice(match.indexOf("=") + 1));
+  const token = getSessionToken(request);
   if (!token) return null;
 
   const [row] = await db
@@ -85,13 +94,8 @@ export async function getSession(
 }
 
 export async function revokeSession(request: Request): Promise<void> {
-  const cookie = request.headers.get("cookie");
-  const match = cookie
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${SESSION_COOKIE}=`));
-  if (!match) return;
-  const token = decodeURIComponent(match.slice(match.indexOf("=") + 1));
+  const token = getSessionToken(request);
+  if (!token) return;
   await db
     .update(sessions)
     .set({ revokedAt: new Date() })
