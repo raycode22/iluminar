@@ -308,7 +308,7 @@ export function SourceRegistry() {
         </p>
         <button
           type="button"
-          className="nav-link registry-action"
+          className="btn btn-primary btn-sm registry-action"
           onClick={() => void importDirectory()}
           disabled={importing}
         >
@@ -320,6 +320,7 @@ export function SourceRegistry() {
         <label>
           Search sources
           <input
+            className="input input-bordered"
             type="search"
             value={query}
             onChange={(event) =>
@@ -331,6 +332,7 @@ export function SourceRegistry() {
         <label>
           Suggested or reviewed role
           <select
+            className="select select-bordered"
             value={role}
             onChange={(event) =>
               updateFilter(() => setRole(event.target.value))
@@ -347,6 +349,7 @@ export function SourceRegistry() {
         <label>
           Feed verification
           <select
+            className="select select-bordered"
             value={feedStatus}
             onChange={(event) =>
               updateFilter(() => setFeedStatus(event.target.value))
@@ -380,7 +383,7 @@ export function SourceRegistry() {
         aria-label="Registered sources"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="table table-zebra data-table">
           <caption className="sr-only">
             Registered source directory and feed verification status
           </caption>
@@ -474,7 +477,7 @@ export function SourceRegistry() {
                       {endpoint ? (
                         <button
                           type="button"
-                          className="nav-link registry-action"
+                          className="btn btn-outline btn-sm registry-action"
                           onClick={() => void verifyFeed(row.id)}
                           disabled={
                             verifyingEntryId !== null ||
@@ -493,7 +496,7 @@ export function SourceRegistry() {
                       endpoint.termsReviewed ? (
                         <button
                           type="button"
-                          className="nav-link registry-action"
+                          className="btn btn-outline btn-sm registry-action"
                           onClick={() => void runIngestion(endpoint.id)}
                           disabled={
                             ingestingEndpointId !== null ||
@@ -536,6 +539,7 @@ export function SourceRegistry() {
         </p>
         <div className="pagination-controls">
           <button
+            className="btn btn-outline btn-sm"
             type="button"
             onClick={() => setPage((value) => Math.max(1, value - 1))}
             disabled={page <= 1 || loading}
@@ -546,6 +550,7 @@ export function SourceRegistry() {
             Page {page} of {Math.max(totalPages, 1)}
           </span>
           <button
+            className="btn btn-outline btn-sm"
             type="button"
             onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
             disabled={page >= totalPages || loading}
