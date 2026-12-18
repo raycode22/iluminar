@@ -69,3 +69,9 @@ Published assessments must retain scope, effective dates, source evidence, confi
 ## Status
 
 The repository includes a functional local application foundation, domain schema, RSS/Atom ingestion foundation, and initial domain APIs. Analytical thresholds and real-source classifications remain subject to open methodology decisions and review.
+
+## Operations foundation
+
+The current release foundation includes authenticated administrative operations, source validation and activation records, ingestion run monitoring, robots.txt and source-specific rate controls, human-review decisions, disputes, and audit event records.
+
+No real source has been classified, and no production deployment or hosted authentication service is configured.

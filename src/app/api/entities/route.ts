@@ -2,7 +2,12 @@ import { z } from "zod";
 import { count, desc, ilike } from "drizzle-orm";
 import { db } from "@/server/db";
 import { entities } from "@/server/db/schema";
-import { handleApiError, requireEditor } from "@/server/api";
+import {
+  handleApiError,
+  recordAuditEvent,
+  requirePermission,
+  validateMutationOrigin,
+} from "@/server/api";
 
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -68,11 +73,21 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const unauthorized = requireEditor(request);
-  if (unauthorized) return unauthorized;
+  const csrf = validateMutationOrigin(request);
+  if (csrf) return csrf;
+  const authorization = await requirePermission(request, "sources.manage");
+  if (!authorization.ok) return authorization.response;
   try {
     const body = createEntitySchema.parse(await request.json());
     const [row] = await db.insert(entities).values(body).returning();
+    await recordAuditEvent(
+      request,
+      authorization.user.id,
+      "entity.create",
+      "entity",
+      row.id,
+      { entityType: body.entityType },
+    );
     return Response.json({ data: row }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

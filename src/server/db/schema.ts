@@ -76,6 +76,22 @@ export const analyticalLayerEnum = pgEnum("analytical_layer", [
   "claim_analysis",
 ]);
 
+export const userRoleEnum = pgEnum("user_role", [
+  "administrator",
+  "editor",
+  "reviewer",
+  "analyst",
+  "read_only",
+]);
+
+export const sourceValidationStatusEnum = pgEnum("source_validation_status", [
+  "unvalidated",
+  "under_review",
+  "validated",
+  "rejected",
+  "suspended",
+]);
+
 export const entities = pgTable(
   "entities",
   {
@@ -121,6 +137,26 @@ export const sourceEndpoints = pgTable(
     nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
     policyReviewedAt: timestamp("policy_reviewed_at", { withTimezone: true }),
     robotsDirective: varchar("robots_directive", { length: 40 }),
+    validationStatus: sourceValidationStatusEnum("validation_status")
+      .notNull()
+      .default("unvalidated"),
+    deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
+    feedFormat: varchar("feed_format", { length: 40 })
+      .notNull()
+      .default("rss_atom"),
+    language: varchar("language", { length: 40 }),
+    geographicCoverage: jsonb("geographic_coverage")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    sourceTypeFacets: jsonb("source_type_facets")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    mediaFormatFacets: jsonb("media_format_facets")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
       .notNull()
@@ -449,5 +485,165 @@ export const analyticalAssessments = pgTable(
   (table) => [
     index("analytical_assessments_subject_idx").on(table.subjectEntityId),
     index("analytical_assessments_dimension_idx").on(table.dimension),
+  ],
+);
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: varchar("email", { length: 320 }).notNull(),
+    displayName: varchar("display_name", { length: 200 }).notNull(),
+    passwordHash: text("password_hash").notNull(),
+    passwordSalt: text("password_salt").notNull(),
+    role: userRoleEnum("role").notNull().default("read_only"),
+    status: varchar("status", { length: 40 }).notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [uniqueIndex("users_email_idx").on(table.email)],
+);
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    ipHash: varchar("ip_hash", { length: 64 }),
+    userAgentHash: varchar("user_agent_hash", { length: 64 }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sessions_token_hash_idx").on(table.tokenHash),
+    index("sessions_user_idx").on(table.userId),
+  ],
+);
+
+export const auditEvents = pgTable(
+  "audit_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    action: varchar("action", { length: 120 }).notNull(),
+    targetType: varchar("target_type", { length: 120 }).notNull(),
+    targetId: varchar("target_id", { length: 300 }),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    ipHash: varchar("ip_hash", { length: 64 }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("audit_events_actor_idx").on(table.actorUserId),
+    index("audit_events_action_idx").on(table.action),
+  ],
+);
+
+export const sourceReviewHistory = pgTable(
+  "source_review_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceEndpointId: uuid("source_endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id),
+    previousStatus: sourceValidationStatusEnum("previous_status"),
+    nextStatus: sourceValidationStatusEnum("next_status").notNull(),
+    rationale: text("rationale").notNull(),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    methodVersion: varchar("method_version", { length: 80 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("source_review_history_source_idx").on(table.sourceEndpointId),
+  ],
+);
+
+export const reviewDecisions = pgTable("review_decisions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  targetType: varchar("target_type", { length: 120 }).notNull(),
+  targetId: varchar("target_id", { length: 300 }).notNull(),
+  reviewerUserId: uuid("reviewer_user_id").references(() => users.id),
+  decision: varchar("decision", { length: 40 }).notNull(),
+  rationale: text("rationale").notNull(),
+  evidenceReferences: jsonb("evidence_references")
+    .$type<Record<string, unknown>[]>()
+    .notNull()
+    .default([]),
+  methodVersion: varchar("method_version", { length: 80 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const disputes = pgTable("disputes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  targetType: varchar("target_type", { length: 120 }).notNull(),
+  targetId: varchar("target_id", { length: 300 }).notNull(),
+  submitterUserId: uuid("submitter_user_id").references(() => users.id),
+  status: varchar("status", { length: 40 }).notNull().default("open"),
+  description: text("description").notNull(),
+  evidenceReferences: jsonb("evidence_references")
+    .$type<Record<string, unknown>[]>()
+    .notNull()
+    .default([]),
+  resolution: text("resolution"),
+  resolvedByUserId: uuid("resolved_by_user_id").references(() => users.id),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const loginAttempts = pgTable(
+  "login_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    email: varchar("email", { length: 320 }).notNull(),
+    ipHash: varchar("ip_hash", { length: 64 }),
+    succeeded: boolean("succeeded").notNull().default(false),
+    attemptedAt: timestamp("attempted_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("login_attempts_email_idx").on(table.email),
+    index("login_attempts_attempted_idx").on(table.attemptedAt),
+  ],
+);
+
+export const ingestionRateWindows = pgTable(
+  "ingestion_rate_windows",
+  {
+    endpointId: uuid("endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    requestCount: integer("request_count").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("ingestion_rate_windows_pk").on(
+      table.endpointId,
+      table.windowStart,
+    ),
   ],
 );

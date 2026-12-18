@@ -2,7 +2,12 @@ import { z } from "zod";
 import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { sourceEndpoints } from "@/server/db/schema";
-import { handleApiError, requireEditor } from "@/server/api";
+import {
+  handleApiError,
+  recordAuditEvent,
+  requirePermission,
+  validateMutationOrigin,
+} from "@/server/api";
 import { normalizeSourceFeedConfig } from "@/modules/ingestion/source-config";
 
 const querySchema = z.object({
@@ -42,8 +47,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const unauthorized = requireEditor(request);
-  if (unauthorized) return unauthorized;
+  const csrf = validateMutationOrigin(request);
+  if (csrf) return csrf;
+  const authorization = await requirePermission(request, "sources.manage");
+  if (!authorization.ok) return authorization.response;
   try {
     const config = normalizeSourceFeedConfig(await request.json());
     const [row] = await db
@@ -56,6 +63,10 @@ export async function POST(request: Request) {
         termsReviewed: config.termsReviewed,
         pollIntervalSeconds: config.pollIntervalSeconds,
         policyReviewedAt: config.termsReviewed ? new Date() : null,
+        language: config.language,
+        geographicCoverage: config.geographicCoverage,
+        sourceTypeFacets: config.sourceTypeFacets,
+        mediaFormatFacets: config.mediaFormatFacets,
         metadata: config.rightsPolicy
           ? { rightsPolicy: config.rightsPolicy }
           : {},
@@ -73,6 +84,14 @@ export async function POST(request: Request) {
         { status: 200 },
       );
     }
+    await recordAuditEvent(
+      request,
+      authorization.user.id,
+      "source.register",
+      "source_endpoint",
+      row.id,
+      { endpointType: "rss_atom" },
+    );
     return Response.json({ data: row }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

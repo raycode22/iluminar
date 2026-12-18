@@ -25,3 +25,18 @@ test("dashboard remains usable at mobile viewport", async ({ page }) => {
   await expect(page.getByRole("navigation")).toBeVisible();
   await expect(page.getByText("Observed items")).toBeVisible();
 });
+
+test("protected editorial API rejects unauthenticated mutations", async ({
+  request,
+}) => {
+  const me = await request.get("/api/auth/me");
+  expect(me.status()).toBe(401);
+
+  const entity = await request.post("/api/entities", {
+    data: {
+      entityType: "publisher",
+      canonicalName: "Unauthorized synthetic entity",
+    },
+  });
+  expect(entity.status()).toBe(401);
+});

@@ -7,6 +7,19 @@ export const sourceFeedConfigSchema = z.object({
   pollIntervalSeconds: z.number().int().min(300).max(86400).default(3600),
   termsReviewed: z.boolean(),
   rightsPolicy: z.string().max(2000).optional(),
+  language: z.string().trim().max(40).optional(),
+  geographicCoverage: z
+    .array(z.string().trim().min(1).max(80))
+    .max(20)
+    .default([]),
+  sourceTypeFacets: z
+    .array(z.string().trim().min(1).max(80))
+    .max(20)
+    .default([]),
+  mediaFormatFacets: z
+    .array(z.string().trim().min(1).max(80))
+    .max(20)
+    .default([]),
 });
 
 export type SourceFeedConfig = z.infer<typeof sourceFeedConfigSchema>;

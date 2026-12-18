@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { env } from "@/server/env";
+import { db } from "@/server/db";
+import { auditEvents } from "@/server/db/schema";
+import { getSession, hashRequestContext } from "@/modules/auth/session";
+import { roleHasPermission } from "@/modules/auth/roles";
+import type { AuthenticatedUser } from "@/modules/auth/session";
 
 export function apiError(
   status: number,
@@ -29,21 +34,73 @@ export function handleApiError(error: unknown) {
   return apiError(500, "INTERNAL_ERROR", "An unexpected error occurred");
 }
 
-export function requireEditor(request: Request) {
-  if (!env.ILUMINAR_EDITOR_KEY) {
-    return apiError(
-      503,
-      "EDITOR_AUTH_NOT_CONFIGURED",
-      "Editorial mutations require server-side authorization",
-    );
+export async function requirePermission(
+  request: Request,
+  permission: string,
+): Promise<
+  { ok: true; user: AuthenticatedUser } | { ok: false; response: NextResponse }
+> {
+  const user = await getSession(request);
+  if (!user) {
+    return {
+      ok: false,
+      response: apiError(401, "UNAUTHENTICATED", "Authentication is required"),
+    };
   }
-  const supplied = request.headers.get("x-iluminar-editor-key");
-  if (!supplied || supplied !== env.ILUMINAR_EDITOR_KEY) {
-    return apiError(
-      401,
-      "UNAUTHORIZED",
-      "Valid editorial authorization is required",
-    );
+  if (!roleHasPermission(user.role, permission)) {
+    return {
+      ok: false,
+      response: apiError(
+        403,
+        "FORBIDDEN",
+        "The authenticated role lacks this permission",
+      ),
+    };
+  }
+  return { ok: true, user };
+}
+
+export function validateMutationOrigin(request: Request): NextResponse | null {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+    return null;
+  }
+  if (env.NODE_ENV !== "production") return null;
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  if (!origin || !host) {
+    return apiError(403, "CSRF_REJECTED", "A same-origin request is required");
+  }
+  try {
+    const originUrl = new URL(origin);
+    const expectedOrigin =
+      env.ILUMINAR_APP_ORIGIN ?? `${originUrl.protocol}//${host}`;
+    if (originUrl.origin !== new URL(expectedOrigin).origin) {
+      return apiError(
+        403,
+        "CSRF_REJECTED",
+        "Cross-origin mutation is not permitted",
+      );
+    }
+  } catch {
+    return apiError(403, "CSRF_REJECTED", "The request origin is invalid");
   }
   return null;
+}
+
+export async function recordAuditEvent(
+  request: Request,
+  userId: string | null,
+  action: string,
+  targetType: string,
+  targetId: string | null,
+  metadata: Record<string, unknown> = {},
+) {
+  await db.insert(auditEvents).values({
+    actorUserId: userId,
+    action,
+    targetType,
+    targetId,
+    metadata,
+    ipHash: hashRequestContext(request.headers.get("x-forwarded-for")),
+  });
 }

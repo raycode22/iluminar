@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { db } from "@/server/db";
 import { storyClusterCorrections } from "@/server/db/schema";
-import { handleApiError, requireEditor } from "@/server/api";
+import {
+  handleApiError,
+  recordAuditEvent,
+  requirePermission,
+  validateMutationOrigin,
+} from "@/server/api";
 
 const correctionSchema = z.object({
   action: z.enum(["include", "exclude", "merge", "split", "retitle"]),
@@ -19,8 +24,10 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ storyId: string }> },
 ) {
-  const unauthorized = requireEditor(request);
-  if (unauthorized) return unauthorized;
+  const csrf = validateMutationOrigin(request);
+  if (csrf) return csrf;
+  const authorization = await requirePermission(request, "editorial.mutate");
+  if (!authorization.ok) return authorization.response;
   try {
     const { storyId } = z
       .object({ storyId: z.string().uuid() })
@@ -38,6 +45,14 @@ export async function POST(
         matchConfidence: body.matchConfidence,
       })
       .returning();
+    await recordAuditEvent(
+      request,
+      authorization.user.id,
+      "story.correction",
+      "story_cluster",
+      storyId,
+      { action: body.action, methodVersion: body.methodVersion },
+    );
     return Response.json({ data: row }, { status: 201 });
   } catch (error) {
     return handleApiError(error);
