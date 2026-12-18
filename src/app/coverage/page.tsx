@@ -103,7 +103,7 @@ export default function CoveragePage() {
               aria-label={`Coverage buckets for ${story.title}`}
               tabIndex={0}
             >
-              <table className="data-table">
+              <table className="table table-zebra data-table">
                 <caption className="sr-only">
                   Coverage bucket counts for {story.title}
                 </caption>
@@ -160,7 +160,7 @@ export default function CoveragePage() {
                 aria-label={`Category and source drill-down for ${story.title}`}
                 tabIndex={0}
               >
-                <table className="data-table">
+                <table className="table table-zebra data-table">
                   <caption className="sr-only">
                     Category and source drill-down for {story.title}
                   </caption>
