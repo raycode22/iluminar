@@ -1,18 +1,24 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { usePreferences } from "@/components/preferences-provider";
+import {
+  isDarkDaisyTheme,
+  usePreferences,
+} from "@/components/preferences-provider";
+import { FluentIcon } from "@/components/fluent-icon";
 
 const navItems = [
-  ["Dashboard", "/"],
-  ["Stories", "/stories"],
-  ["Sources", "/sources"],
-  ["Media Landscape", "/landscape"],
-  ["Coverage", "/coverage"],
-  ["Framing", "/framing"],
-  ["Ownership", "/ownership"],
-  ["Claims", "/claims"],
+  { label: "Dashboard", href: "/", icon: "home" },
+  { label: "Stories", href: "/stories", icon: "stories" },
+  { label: "Sources", href: "/sources", icon: "sources" },
+  { label: "Media Landscape", href: "/landscape", icon: "landscape" },
+  { label: "Coverage", href: "/coverage", icon: "coverage" },
+  { label: "Framing", href: "/framing", icon: "framing" },
+  { label: "Ownership", href: "/ownership", icon: "ownership" },
+  { label: "Claims", href: "/claims", icon: "claims" },
+  { label: "Settings", href: "/settings", icon: "settings" },
 ] as const;
 
 const pageTitles: Record<string, string> = {
@@ -24,37 +30,47 @@ const pageTitles: Record<string, string> = {
   "/framing": "Headline and framing matrix",
   "/ownership": "Ownership and Conflict Watch",
   "/claims": "Claim analysis",
+  "/settings": "Settings",
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { theme, density, setTheme, setDensity } = usePreferences();
+  const { resolvedTheme, setTheme } = usePreferences();
   const pathname = usePathname();
+  const nextTheme = isDarkDaisyTheme(resolvedTheme) ? "light" : "dark";
 
   return (
     <div className="app-shell">
       <aside className="sidebar" aria-label="Primary navigation">
         <Link className="brand" href="/" aria-label="Iluminar dashboard">
-          <span className="brand-mark" aria-hidden="true">
-            I
-          </span>
+          <Image
+            className="brand-mark"
+            src="/iluminar-icon.png"
+            alt=""
+            width={36}
+            height={36}
+          />
           <span>Iluminar</span>
         </Link>
-        <nav className="nav-list">
-          {navItems.map(([label, href]) => (
-            <Link
-              key={label}
-              href={href}
-              className="nav-link"
-              aria-current={pathname === href ? "page" : undefined}
-            >
-              {label}
-            </Link>
-          ))}
+        <nav aria-label="Primary navigation">
+          <ul className="menu menu-sm nav-list">
+            {navItems.map(({ label, href, icon }) => (
+              <li key={label}>
+                <Link
+                  href={href}
+                  className={`nav-link${pathname === href ? " menu-active" : ""}`}
+                  aria-current={pathname === href ? "page" : undefined}
+                >
+                  <FluentIcon className="nav-icon" name={icon} />
+                  <span>{label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
         </nav>
       </aside>
 
       <main className="main-area">
-        <header className="topbar">
+        <header className="navbar topbar">
           <div>
             <p className="eyebrow">Philippine media intelligence</p>
             <h1>
@@ -64,34 +80,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   : "Philippine media intelligence")}
             </h1>
           </div>
-          <div className="preferences" aria-label="Display preferences">
-            <label>
-              <span className="sr-only">Appearance</span>
-              <select
-                value={theme}
-                onChange={(event) =>
-                  setTheme(event.target.value as typeof theme)
-                }
-              >
-                <option value="system">System</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
-            </label>
-            <label>
-              <span className="sr-only">Density</span>
-              <select
-                value={density}
-                onChange={(event) =>
-                  setDensity(event.target.value as typeof density)
-                }
-              >
-                <option value="compact">Compact</option>
-                <option value="comfortable">Comfortable</option>
-                <option value="spacious">Spacious</option>
-              </select>
-            </label>
-          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-circle theme-toggle"
+            aria-label={`Switch to ${nextTheme} theme`}
+            title={`Switch to ${nextTheme} theme`}
+            onClick={() => setTheme(nextTheme)}
+          >
+            <FluentIcon
+              className="theme-toggle-icon"
+              name={resolvedTheme === "dark" ? "weather_sunny" : "weather_moon"}
+            />
+          </button>
         </header>
         <div className="content">{children}</div>
       </main>
