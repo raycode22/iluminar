@@ -169,3 +169,74 @@
 - Approve source inclusion, robots interpretation, request limits, failure thresholds, and source health alerts.
 - Approve human review panels and methodology versions for real-world classifications.
 - Select the production job runner after Cloudflare runtime compatibility is validated.
+
+# Milestone 4 Implementation Plan
+
+## Initial audit
+
+- Reviewed the product, methodology, data model, technical, security, UX, governance, operations, testing, and ADR documents.
+- Baseline verification passed through `corepack pnpm`: format check, typecheck, lint, 23 unit tests, 3 Playwright tests, and production build.
+- Existing analytical screens are placeholders. Coverage calculation currently accepts only pre-bucketed items, omits source counts and disclosure metadata, and always emits percentages without a sufficiency policy.
+- Existing assessment storage is largely generic JSON; evidence relationships and correction history are not consistently relational. Story grouping currently provides a title-similarity helper but no comparison interface.
+- `inspiration/` and `public/` are unrelated untracked directories and will remain untouched.
+
+## Planned implementation
+
+1. Add validated, normalized analytical domain contracts and synthetic fixtures shared by the coverage, story, framing, media landscape, ownership, and claim interfaces.
+2. Implement disclosed coverage aggregation, explicit sample-sufficiency policy handling, evidence-linked analytical records, and coverage-gap evaluation that requires a methodology-defined baseline and thresholds.
+3. Add relational schema/migration support for versioned orientation/practice/framing/gap/claim assessments and normalized ownership evidence without creating any real-world findings.
+4. Replace placeholder routes with responsive, accessible interfaces, including story comparison, framing, coverage, landscape, ownership, and claim evidence views. Clearly mark all demo records synthetic.
+5. Add focused unit, migration/database, and Playwright coverage; update README and this status document; rerun all required checks.
+
+No sample threshold, coverage-gap baseline, public assessment, or real publisher/ownership relationship will be invented. Where an approved method is not configured, the interface will disclose that analysis is not evaluated rather than fabricate an alert or percentage.
+
+# Milestone 4 Completion
+
+## Implemented functionality
+
+- Added normalized, fictional source, article, story, framing, ownership, and claim fixtures shared by the analytical interfaces. The fixtures are separate from persisted production records and use reserved `.example` URLs.
+- Replaced the placeholder Media Landscape, Stories, Coverage, and Claims screens; added Framing and Ownership and Conflict Watch pages. Interfaces disclose synthetic data, expose evidence/status context, and support source filtering and pagination.
+- Added a count-based Coverage Share calculation with numerator, denominator, article/source/publisher counts, time window, classification states, exclusions, bucket/category breakdown, completeness, and method version.
+- Added policy-gated sample sufficiency and percentage display. Results remain count-based when no sufficiency policy is configured. Coverage-gap evaluation requires an explicit baseline, monitored source sets, threshold, time window, and methodology version; no unconfigured alert is emitted.
+- Added distinct storage for versioned orientation, practice, framing, coverage-gap, ownership, and claim assessments; linked evidence and revisions; ownership relationship history; and claim-assessment evidence.
+- Added `POST /api/claims/{claimId}/assessments`. It requires an authenticated user with editorial mutation permission, validates the request and existing evidence/methodology references, records evidence links transactionally, and creates a proposal in `under_review`.
+- Expanded the OpenAPI contract for that endpoint, including its session-cookie requirement, path parameter, request schema, and response/error statuses.
+- Updated the README to summarize the product and clarify that current analytical demonstrations are fictional.
+
+## Database changes
+
+- Added `drizzle/0003_milestone4_analytical_foundation.sql`, `drizzle/0004_milestone4_assessment_integrity.sql`, and `drizzle/0005_milestone4_claim_assessment_evidence.sql`, with matching Drizzle metadata snapshots.
+- Added relational assessment, evidence, methodology, revision, review-status, and integrity structures. A fresh disposable PostgreSQL database migrated successfully through all migrations and contained 35 public tables.
+- PostgreSQL reported notices that some generated foreign-key identifiers exceeded its 63-character identifier limit and were truncated; migrations completed successfully.
+
+## Analytical methodology and limitations
+
+- Coverage uses the three v3 aggregate buckets and preserves the underlying orientation category and mixed, unclassified, insufficient-evidence, and under-review states.
+- The displayed coverage measure is an observed synthetic sample only. It is not a measure of national influence, audience reach, public opinion, or suppression.
+- Sample thresholds, calibrated coverage-gap baselines, monitored-source sets, and alert thresholds remain unconfigured pending methodology review. No percentage or alert is shown without the corresponding policy.
+- Framing observations compare supplied fictional headline, timing, quoted-voice, emphasis, and context records. Differences do not establish error, omission, or intent.
+- Ownership records distinguish relationship types, evidence, and review states; they do not assert real-world ownership or editorial interference.
+- Claim proposals remain under review and link evidence; no automatic true/false verdict is produced.
+
+## Routes and operations
+
+- Analytical interfaces: `/landscape`, `/stories`, `/coverage`, `/framing`, `/ownership`, and `/claims`.
+- New mutation endpoint: `POST /api/claims/{claimId}/assessments`.
+- Existing authentication, role authorization, and audit-event boundaries are reused. The analytical pages currently consume in-memory fictional fixtures; persisted analytical records are not yet exposed through paginated read APIs.
+
+## Verification
+
+- `corepack pnpm typecheck` passed.
+- `corepack pnpm lint` passed.
+- `corepack pnpm test` passed: 34 tests across 11 files.
+- `corepack pnpm test:e2e` passed: 5 Chromium tests.
+- `corepack pnpm build` passed and generated 23 static/dynamic application routes.
+- Fresh disposable PostgreSQL migration passed with 35 public tables.
+- `corepack pnpm format:check` passed after formatting generated Drizzle metadata and removing Playwright's temporary output.
+
+## Security, performance, and outstanding work
+
+- The new write endpoint enforces same-origin mutation checks and the existing session permission boundary, validates input with Zod, and uses parameterized Drizzle operations and a transaction for the assessment/evidence write.
+- The interfaces currently render small in-memory synthetic datasets. Coverage aggregation is a single pass over supplied records with set/map-based uniqueness; production-scale database querying, pagination, and load/performance testing remain outstanding.
+- This milestone is not a production security, legal, accessibility, or methodology certification. Existing authentication and SSRF limitations recorded in Milestone 3 remain open.
+- Milestone 5 should establish reviewed methods and source sets, expose persisted analytical read APIs, implement authenticated human-review/correction interfaces, improve migration constraint naming, add database-backed analytical tests, and conduct security, legal, methodology, and accessibility reviews before real-world publication.

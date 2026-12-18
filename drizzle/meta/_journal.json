@@ -22,6 +22,27 @@
       "when": 1797579449194,
       "tag": "0002_sturdy_jetstream",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797591536532,
+      "tag": "0003_milestone4_analytical_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797592061621,
+      "tag": "0004_milestone4_assessment_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797592231568,
+      "tag": "0005_milestone4_claim_assessment_evidence",
+      "breakpoints": true
     }
   ]
 }

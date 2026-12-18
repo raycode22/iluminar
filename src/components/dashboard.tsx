@@ -1,24 +1,44 @@
 import Link from "next/link";
+import { calculateObservedCoverage } from "@/domain/coverage";
+import {
+  getSyntheticCoverageRecords,
+  syntheticCoverageWindow,
+} from "@/domain/demo-data";
+import {
+  syntheticArticles,
+  demonstrationMethodologyVersion,
+  syntheticStories,
+} from "@/domain/media-intelligence";
 
-const stories = [
+const eligibleArticles = syntheticArticles.filter(
+  (article) => article.eligible,
+);
+const uniqueSourceCount = new Set(
+  eligibleArticles.map((article) => article.sourceId),
+).size;
+const featuredStory = syntheticStories[0];
+
+if (!featuredStory) {
+  throw new Error("Synthetic dashboard requires at least one story");
+}
+
+const featuredCoverage = calculateObservedCoverage({
+  storyId: featuredStory.id,
+  methodologyVersion: demonstrationMethodologyVersion,
+  items: getSyntheticCoverageRecords(featuredStory.id),
+  window: syntheticCoverageWindow,
+});
+
+const buckets = [
   {
-    title: "Metro transport fare policy under review",
-    summary: "Synthetic sample story for validating cross-source comparison.",
-    sources: 12,
-    updates: "2h",
+    key: "grassroots_watchdog",
+    label: "Grassroots / Watchdog & Administration-Critical",
   },
   {
-    title: "Provincial water infrastructure update",
-    summary: "Demonstration cluster with regional and national source facets.",
-    sources: 8,
-    updates: "5h",
+    key: "institutional_corporate",
+    label: "Institutional / Corporate Center",
   },
-  {
-    title: "Public health advisory timeline",
-    summary: "Synthetic example for claims and evidence presentation.",
-    sources: 15,
-    updates: "7h",
-  },
+  { key: "establishment_factional", label: "Establishment / Factional" },
 ] as const;
 
 export function Dashboard() {
@@ -35,18 +55,18 @@ export function Dashboard() {
       <section className="metrics" aria-label="Dashboard summary">
         <article className="metric-card">
           <p>Monitored stories</p>
-          <strong>24</strong>
-          <span>Sample window: last 24 hours</span>
+          <strong>{syntheticStories.length}</strong>
+          <span>Fictional story fixtures</span>
         </article>
         <article className="metric-card">
           <p>Observed items</p>
-          <strong>186</strong>
-          <span>Not audience reach or total coverage</span>
+          <strong>{eligibleArticles.length}</strong>
+          <span>Eligible synthetic item records</span>
         </article>
         <article className="metric-card">
           <p>Unique sources</p>
-          <strong>31</strong>
-          <span>Synthetic monitored sample</span>
+          <strong>{uniqueSourceCount}</strong>
+          <span>Synthetic source endpoints</span>
         </article>
       </section>
 
@@ -60,19 +80,31 @@ export function Dashboard() {
             <Link href="/stories">View all</Link>
           </div>
           <div className="story-list">
-            {stories.map((story) => (
-              <article className="story-row" key={story.title}>
-                <div>
-                  <h3>{story.title}</h3>
-                  <p>{story.summary}</p>
-                </div>
-                <div className="story-meta">
-                  <span>{story.sources} sources</span>
-                  <span>{story.updates} ago</span>
-                </div>
-              </article>
-            ))}
+            {syntheticStories.map((story) => {
+              const storyArticles = eligibleArticles.filter(
+                (article) => article.storyId === story.id,
+              );
+              const sources = new Set(
+                storyArticles.map((article) => article.sourceId),
+              ).size;
+              return (
+                <article className="story-row" key={story.id}>
+                  <div>
+                    <h3>{story.title}</h3>
+                    <p>{story.summary}</p>
+                  </div>
+                  <div className="story-meta">
+                    <span>{sources} source endpoints</span>
+                    <span>{storyArticles.length} items</span>
+                  </div>
+                </article>
+              );
+            })}
           </div>
+          <p className="method-note">
+            Window: {syntheticCoverageWindow.start.slice(0, 10)} through{" "}
+            {syntheticCoverageWindow.end.slice(0, 10)} (UTC).
+          </p>
         </article>
 
         <article className="panel">
@@ -82,32 +114,22 @@ export function Dashboard() {
               <h2>Observed sample</h2>
             </div>
           </div>
-          <div className="coverage-bars" aria-label="Synthetic coverage share">
-            <div>
-              <span>Grassroots / Watchdog</span>
-              <div className="bar">
-                <i style={{ width: "32%" }} />
+          <dl className="coverage-count-list">
+            {buckets.map(({ key, label }) => (
+              <div key={key}>
+                <dt>{label}</dt>
+                <dd>
+                  {featuredCoverage.bucketCounts[key]} /{" "}
+                  {featuredCoverage.denominator}
+                </dd>
               </div>
-              <strong>32%</strong>
-            </div>
-            <div>
-              <span>Institutional / Corporate</span>
-              <div className="bar">
-                <i style={{ width: "44%" }} />
-              </div>
-              <strong>44%</strong>
-            </div>
-            <div>
-              <span>Establishment / Factional</span>
-              <div className="bar">
-                <i style={{ width: "24%" }} />
-              </div>
-              <strong>24%</strong>
-            </div>
-          </div>
+            ))}
+          </dl>
           <p className="method-note">
-            Synthetic counts. Percentages require the disclosed denominator,
-            time window, unique sources, and unclassified items.
+            {featuredStory.title}. {featuredCoverage.uniquePublisherCount}{" "}
+            unique publishers; {featuredCoverage.stateCounts.unclassified}{" "}
+            unclassified items. Percentages are not shown because no
+            human-reviewed sample-sufficiency policy is configured.
           </p>
         </article>
       </section>

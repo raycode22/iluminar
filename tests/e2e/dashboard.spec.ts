@@ -26,6 +26,71 @@ test("dashboard remains usable at mobile viewport", async ({ page }) => {
   await expect(page.getByText("Observed items")).toBeVisible();
 });
 
+test("media landscape filters synthetic sources and paginates", async ({
+  page,
+}) => {
+  await page.goto("/landscape");
+
+  await expect(page.getByText("Synthetic demonstration")).toBeVisible();
+  await expect(
+    page.getByText("Showing 1–3 of 5 synthetic sources"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByText("Showing 4–5 of 5 synthetic sources"),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Tanod Signal Desk", { exact: true }),
+  ).toBeVisible();
+
+  await page.getByLabel("Geography").selectOption("Fictional Kalawit Province");
+  await expect(
+    page.getByText("Showing 1–3 of 3 synthetic sources"),
+  ).toBeVisible();
+});
+
+test("analytical routes disclose synthetic data and unresolved methods", async ({
+  page,
+}) => {
+  await page.goto("/coverage");
+  await expect(
+    page.getByRole("heading", { name: "Coverage share and gap monitoring" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Percentage display remains disabled").first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Establishment Coverage Gap · not configured").first(),
+  ).toBeVisible();
+
+  await page.goto("/stories");
+  await expect(page.getByText("Coverage timeline").first()).toBeVisible();
+
+  await page.goto("/framing");
+  await expect(
+    page.getByRole("heading", {
+      name: "Headline and framing matrix",
+      level: 2,
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Difference in emphasis only; absence is not evidence of intent.",
+    ),
+  ).toBeVisible();
+
+  await page.goto("/ownership");
+  await expect(
+    page.getByText("Not assessed — synthetic illustration only"),
+  ).toBeVisible();
+
+  await page.goto("/claims");
+  await expect(page.getByText("Assessment: Unresolved")).toBeVisible();
+  await expect(
+    page.getByText("Synthetic fixture; not human-reviewed"),
+  ).toBeVisible();
+});
+
 test("protected editorial API rejects unauthenticated mutations", async ({
   request,
 }) => {
@@ -39,4 +104,23 @@ test("protected editorial API rejects unauthenticated mutations", async ({
     },
   });
   expect(entity.status()).toBe(401);
+
+  const claimAssessment = await request.post(
+    "/api/claims/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/assessments",
+    {
+      data: {
+        outcome: "supported",
+        rationale: "A test proposal without authentication.",
+        methodologyVersionId: "321f0a29-1f91-4e31-b312-2a54f6edaf98",
+        evidence: [
+          {
+            evidenceItemId: "034baf03-6425-486d-8fe1-7119bb8d7556",
+            relation: "supports",
+            rationale: "This is a test reference.",
+          },
+        ],
+      },
+    },
+  );
+  expect(claimAssessment.status()).toBe(401);
 });

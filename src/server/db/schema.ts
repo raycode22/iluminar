@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -11,6 +13,7 @@ import {
   uniqueIndex,
   varchar,
 } from "drizzle-orm/pg-core";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 export const entityTypeEnum = pgEnum("entity_type", [
   "organization",
@@ -90,6 +93,48 @@ export const sourceValidationStatusEnum = pgEnum("source_validation_status", [
   "validated",
   "rejected",
   "suspended",
+]);
+
+export const editorialOrientationCategoryEnum = pgEnum(
+  "editorial_orientation_category",
+  [
+    "grassroots_progressive_left",
+    "opposition_administration_critical",
+    "institutional_corporate_center",
+    "establishment_pro_administration",
+    "populist_factional_partisan",
+    "mixed_issue_dependent",
+  ],
+);
+
+export const orientationAssessmentStateEnum = pgEnum(
+  "orientation_assessment_state",
+  [
+    "category_assigned",
+    "unclassified",
+    "insufficient_evidence",
+    "under_review",
+  ],
+);
+
+export const assessmentEvidenceRoleEnum = pgEnum("assessment_evidence_role", [
+  "supports",
+  "counterevidence",
+  "context",
+]);
+
+export const coverageGapTypeEnum = pgEnum("coverage_gap_type", [
+  "establishment",
+  "mainstream",
+  "cross_spectrum",
+]);
+
+export const claimAssessmentOutcomeEnum = pgEnum("claim_assessment_outcome", [
+  "supported",
+  "contradicted",
+  "mixed",
+  "unresolved",
+  "insufficient_evidence",
 ]);
 
 export const entities = pgTable(
@@ -192,6 +237,11 @@ export const entityRelationships = pgTable(
       .$type<Record<string, unknown>[]>()
       .notNull()
       .default([]),
+    methodologyVersionId: uuid("methodology_version_id").references(
+      () => methodologyVersions.id,
+    ),
+    confidence: integer("confidence"),
+    rationale: text("rationale"),
     reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -200,6 +250,14 @@ export const entityRelationships = pgTable(
   (table) => [
     index("entity_relationships_subject_idx").on(table.subjectEntityId),
     index("entity_relationships_related_idx").on(table.relatedEntityId),
+    check(
+      "entity_relationship_confidence_check",
+      sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
+    ),
+    check(
+      "entity_relationship_validity_check",
+      sql`${table.validTo} IS NULL OR ${table.validFrom} IS NULL OR ${table.validTo} > ${table.validFrom}`,
+    ),
   ],
 );
 
@@ -644,6 +702,382 @@ export const ingestionRateWindows = pgTable(
     uniqueIndex("ingestion_rate_windows_pk").on(
       table.endpointId,
       table.windowStart,
+    ),
+  ],
+);
+
+export const orientationAssessments = pgTable(
+  "orientation_assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    subjectEntityId: uuid("subject_entity_id")
+      .notNull()
+      .references(() => entities.id),
+    category: editorialOrientationCategoryEnum("category"),
+    state: orientationAssessmentStateEnum("state").notNull(),
+    scope: varchar("scope", { length: 200 }).notNull(),
+    issueContext: varchar("issue_context", { length: 300 }),
+    periodStart: timestamp("period_start", { withTimezone: true }),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    effectiveFrom: timestamp("effective_from", { withTimezone: true }),
+    effectiveTo: timestamp("effective_to", { withTimezone: true }),
+    methodologyVersionId: uuid("methodology_version_id")
+      .notNull()
+      .references(() => methodologyVersions.id),
+    rationale: text("rationale").notNull(),
+    confidence: integer("confidence"),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+    supersedesAssessmentId: uuid("supersedes_assessment_id").references(
+      (): AnyPgColumn => orientationAssessments.id,
+    ),
+    assessedAt: timestamp("assessed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("orientation_assessments_subject_idx").on(table.subjectEntityId),
+    index("orientation_assessments_method_idx").on(table.methodologyVersionId),
+    check(
+      "orientation_assessment_category_state_check",
+      sql`(${table.state} = 'category_assigned' AND ${table.category} IS NOT NULL) OR (${table.state} <> 'category_assigned' AND ${table.category} IS NULL)`,
+    ),
+    check(
+      "orientation_assessment_confidence_check",
+      sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
+    ),
+    check(
+      "orientation_assessment_period_check",
+      sql`${table.periodEnd} IS NULL OR ${table.periodStart} IS NULL OR ${table.periodEnd} > ${table.periodStart}`,
+    ),
+    check(
+      "orientation_assessment_effective_check",
+      sql`${table.effectiveTo} IS NULL OR ${table.effectiveFrom} IS NULL OR ${table.effectiveTo} > ${table.effectiveFrom}`,
+    ),
+  ],
+);
+
+export const orientationAssessmentEvidence = pgTable(
+  "orientation_assessment_evidence",
+  {
+    assessmentId: uuid("assessment_id")
+      .notNull()
+      .references(() => orientationAssessments.id, { onDelete: "cascade" }),
+    evidenceItemId: uuid("evidence_item_id")
+      .notNull()
+      .references(() => evidenceItems.id),
+    role: assessmentEvidenceRoleEnum("role").notNull(),
+    rationale: text("rationale").notNull(),
+  },
+  (table) => [
+    uniqueIndex("orientation_assessment_evidence_pk").on(
+      table.assessmentId,
+      table.evidenceItemId,
+    ),
+    index("orientation_assessment_evidence_evidence_idx").on(
+      table.evidenceItemId,
+    ),
+  ],
+);
+
+export const editorialPracticeAssessments = pgTable(
+  "editorial_practice_assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    subjectEntityId: uuid("subject_entity_id")
+      .notNull()
+      .references(() => entities.id),
+    scope: varchar("scope", { length: 200 }).notNull(),
+    verificationTransparency: text("verification_transparency"),
+    reportingOpinionSeparation: text("reporting_opinion_separation"),
+    advocacyPartisanship: text("advocacy_partisanship"),
+    periodStart: timestamp("period_start", { withTimezone: true }),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    methodologyVersionId: uuid("methodology_version_id")
+      .notNull()
+      .references(() => methodologyVersions.id),
+    rationale: text("rationale").notNull(),
+    confidence: integer("confidence"),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+    supersedesAssessmentId: uuid("supersedes_assessment_id").references(
+      (): AnyPgColumn => editorialPracticeAssessments.id,
+    ),
+    assessedAt: timestamp("assessed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("editorial_practice_assessments_subject_idx").on(
+      table.subjectEntityId,
+    ),
+    index("editorial_practice_assessments_method_idx").on(
+      table.methodologyVersionId,
+    ),
+    check(
+      "editorial_practice_assessment_confidence_check",
+      sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
+    ),
+    check(
+      "editorial_practice_assessment_period_check",
+      sql`${table.periodEnd} IS NULL OR ${table.periodStart} IS NULL OR ${table.periodEnd} > ${table.periodStart}`,
+    ),
+  ],
+);
+
+export const editorialPracticeAssessmentEvidence = pgTable(
+  "editorial_practice_assessment_evidence",
+  {
+    assessmentId: uuid("assessment_id")
+      .notNull()
+      .references(() => editorialPracticeAssessments.id, {
+        onDelete: "cascade",
+      }),
+    evidenceItemId: uuid("evidence_item_id")
+      .notNull()
+      .references(() => evidenceItems.id),
+    role: assessmentEvidenceRoleEnum("role").notNull(),
+    rationale: text("rationale").notNull(),
+  },
+  (table) => [
+    uniqueIndex("editorial_practice_assessment_evidence_pk").on(
+      table.assessmentId,
+      table.evidenceItemId,
+    ),
+    index("editorial_practice_assessment_evidence_evidence_idx").on(
+      table.evidenceItemId,
+    ),
+  ],
+);
+
+export const entityRelationshipEvidence = pgTable(
+  "entity_relationship_evidence",
+  {
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => entityRelationships.id, { onDelete: "cascade" }),
+    evidenceItemId: uuid("evidence_item_id")
+      .notNull()
+      .references(() => evidenceItems.id),
+    role: assessmentEvidenceRoleEnum("role").notNull(),
+    rationale: text("rationale").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("entity_relationship_evidence_pk").on(
+      table.relationshipId,
+      table.evidenceItemId,
+    ),
+    index("entity_relationship_evidence_evidence_idx").on(table.evidenceItemId),
+  ],
+);
+
+export const entityRelationshipRevisions = pgTable(
+  "entity_relationship_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => entityRelationships.id, { onDelete: "cascade" }),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id),
+    action: varchar("action", { length: 40 }).notNull(),
+    rationale: text("rationale").notNull(),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown>>().notNull(),
+    methodologyVersionId: uuid("methodology_version_id").references(
+      () => methodologyVersions.id,
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("entity_relationship_revisions_relationship_idx").on(
+      table.relationshipId,
+    ),
+  ],
+);
+
+export const framingAssessments = pgTable(
+  "framing_assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    storyClusterId: uuid("story_cluster_id")
+      .notNull()
+      .references(() => storyClusters.id, { onDelete: "cascade" }),
+    observations: jsonb("observations")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    comparisonContext: text("comparison_context").notNull(),
+    methodologyVersionId: uuid("methodology_version_id")
+      .notNull()
+      .references(() => methodologyVersions.id),
+    confidence: integer("confidence"),
+    limitations: text("limitations").notNull(),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+    supersedesAssessmentId: uuid("supersedes_assessment_id").references(
+      (): AnyPgColumn => framingAssessments.id,
+    ),
+    assessedAt: timestamp("assessed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("framing_assessments_story_idx").on(table.storyClusterId),
+    index("framing_assessments_content_idx").on(table.contentItemId),
+    index("framing_assessments_method_idx").on(table.methodologyVersionId),
+    check(
+      "framing_assessment_confidence_check",
+      sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
+    ),
+  ],
+);
+
+export const framingAssessmentEvidence = pgTable(
+  "framing_assessment_evidence",
+  {
+    assessmentId: uuid("assessment_id")
+      .notNull()
+      .references(() => framingAssessments.id, { onDelete: "cascade" }),
+    evidenceItemId: uuid("evidence_item_id")
+      .notNull()
+      .references(() => evidenceItems.id),
+    role: assessmentEvidenceRoleEnum("role").notNull(),
+    rationale: text("rationale").notNull(),
+  },
+  (table) => [
+    uniqueIndex("framing_assessment_evidence_pk").on(
+      table.assessmentId,
+      table.evidenceItemId,
+    ),
+    index("framing_assessment_evidence_evidence_idx").on(table.evidenceItemId),
+  ],
+);
+
+export const coverageGapAssessments = pgTable(
+  "coverage_gap_assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storyClusterId: uuid("story_cluster_id")
+      .notNull()
+      .references(() => storyClusters.id, { onDelete: "cascade" }),
+    gapType: coverageGapTypeEnum("gap_type").notNull(),
+    sourceSets: jsonb("source_sets").$type<Record<string, unknown>>().notNull(),
+    baseline: jsonb("baseline").$type<Record<string, unknown>>().notNull(),
+    thresholdPolicy: jsonb("threshold_policy")
+      .$type<Record<string, unknown>>()
+      .notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    windowEnd: timestamp("window_end", { withTimezone: true }).notNull(),
+    methodologyVersionId: uuid("methodology_version_id")
+      .notNull()
+      .references(() => methodologyVersions.id),
+    sampleSize: integer("sample_size").notNull(),
+    uniqueSourceCount: integer("unique_source_count").notNull(),
+    confidence: integer("confidence"),
+    rationale: text("rationale").notNull(),
+    limitations: text("limitations").notNull(),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+    supersedesAssessmentId: uuid("supersedes_assessment_id").references(
+      (): AnyPgColumn => coverageGapAssessments.id,
+    ),
+    assessedAt: timestamp("assessed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("coverage_gap_assessments_story_idx").on(table.storyClusterId),
+    index("coverage_gap_assessments_method_idx").on(table.methodologyVersionId),
+    check(
+      "coverage_gap_assessment_window_check",
+      sql`${table.windowEnd} > ${table.windowStart}`,
+    ),
+    check(
+      "coverage_gap_assessment_sample_check",
+      sql`${table.sampleSize} >= 0 AND ${table.uniqueSourceCount} >= 0 AND ${table.uniqueSourceCount} <= ${table.sampleSize}`,
+    ),
+    check(
+      "coverage_gap_assessment_confidence_check",
+      sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
+    ),
+  ],
+);
+
+export const claimAssessments = pgTable(
+  "claim_assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => claims.id, { onDelete: "cascade" }),
+    outcome: claimAssessmentOutcomeEnum("outcome").notNull(),
+    rationale: text("rationale").notNull(),
+    methodologyVersionId: uuid("methodology_version_id")
+      .notNull()
+      .references(() => methodologyVersions.id),
+    confidence: integer("confidence"),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+    supersedesAssessmentId: uuid("supersedes_assessment_id").references(
+      (): AnyPgColumn => claimAssessments.id,
+    ),
+    assessedAt: timestamp("assessed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("claim_assessments_claim_idx").on(table.claimId),
+    index("claim_assessments_method_idx").on(table.methodologyVersionId),
+    check(
+      "claim_assessment_confidence_check",
+      sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
+    ),
+  ],
+);
+
+export const claimAssessmentEvidence = pgTable(
+  "claim_assessment_evidence",
+  {
+    assessmentId: uuid("assessment_id")
+      .notNull()
+      .references(() => claimAssessments.id, { onDelete: "cascade" }),
+    evidenceItemId: uuid("evidence_item_id")
+      .notNull()
+      .references(() => evidenceItems.id),
+    relation: evidenceRelationEnum("relation").notNull(),
+    rationale: text("rationale").notNull(),
+    confidence: integer("confidence"),
+  },
+  (table) => [
+    uniqueIndex("claim_assessment_evidence_pk").on(
+      table.assessmentId,
+      table.evidenceItemId,
+    ),
+    index("claim_assessment_evidence_evidence_idx").on(table.evidenceItemId),
+    check(
+      "claim_assessment_evidence_confidence_check",
+      sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
     ),
   ],
 );

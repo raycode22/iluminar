@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { usePreferences } from "@/components/preferences-provider";
 
 const navItems = [
@@ -8,11 +9,24 @@ const navItems = [
   ["Stories", "/stories"],
   ["Media Landscape", "/landscape"],
   ["Coverage", "/coverage"],
+  ["Framing", "/framing"],
+  ["Ownership", "/ownership"],
   ["Claims", "/claims"],
 ] as const;
 
+const pageTitles: Record<string, string> = {
+  "/": "Today's overview",
+  "/stories": "Story coverage comparison",
+  "/landscape": "Media Landscape",
+  "/coverage": "Coverage analysis",
+  "/framing": "Headline and framing matrix",
+  "/ownership": "Ownership and Conflict Watch",
+  "/claims": "Claim analysis",
+};
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { theme, density, setTheme, setDensity } = usePreferences();
+  const pathname = usePathname();
 
   return (
     <div className="app-shell">
@@ -29,7 +43,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               key={label}
               href={href}
               className="nav-link"
-              aria-current={href === "/" ? "page" : undefined}
+              aria-current={pathname === href ? "page" : undefined}
             >
               {label}
             </Link>
@@ -41,7 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="topbar">
           <div>
             <p className="eyebrow">Philippine media intelligence</p>
-            <h1>Today&apos;s overview</h1>
+            <h1>{pageTitles[pathname] ?? "Philippine media intelligence"}</h1>
           </div>
           <div className="preferences" aria-label="Display preferences">
             <label>
