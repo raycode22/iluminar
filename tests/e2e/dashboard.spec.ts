@@ -49,6 +49,28 @@ test("media landscape filters synthetic sources and paginates", async ({
   ).toBeVisible();
 });
 
+test("source registry exposes searchable directory and verification state", async ({
+  page,
+}) => {
+  await page.goto("/sources");
+
+  await expect(
+    page.getByRole("heading", { name: "Philippine source directory" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Search sources")).toBeVisible();
+  await expect(page.getByLabel("Feed verification")).toBeVisible();
+  await expect(
+    page.getByRole("table", {
+      name: "Registered source directory and feed verification status",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Directory descriptions and CSV feed claims are preserved as supplied.",
+    ),
+  ).toBeVisible();
+});
+
 test("analytical routes disclose synthetic data and unresolved methods", async ({
   page,
 }) => {
@@ -123,4 +145,29 @@ test("protected editorial API rejects unauthenticated mutations", async ({
     },
   );
   expect(claimAssessment.status()).toBe(401);
+
+  const sourceImport = await request.post("/api/source-directory/import");
+  expect(sourceImport.status()).toBe(401);
+
+  const feedVerification = await request.post(
+    "/api/source-directory/034baf03-6425-486d-8fe1-7119bb8d7556/verify-feed",
+  );
+  expect(feedVerification.status()).toBe(401);
+
+  const sourceRoleReview = await request.patch(
+    "/api/source-directory/034baf03-6425-486d-8fe1-7119bb8d7556/roles/034baf03-6425-486d-8fe1-7119bb8d7556",
+    {
+      data: {
+        reviewStatus: "reviewed",
+        rationale: "Unauthorized review attempt.",
+        evidenceReferences: [
+          {
+            sourceUrl: "https://example.test/source",
+            note: "Test-only evidence.",
+          },
+        ],
+      },
+    },
+  );
+  expect(sourceRoleReview.status()).toBe(401);
 });
