@@ -30,6 +30,8 @@ export function getSyntheticCoverageRecords(storyId: string) {
           storyId: article.storyId,
           sourceId: article.sourceId,
           publisherId: article.publisherId,
+          sourceRoles: source.sourceRoles,
+          contentRole: article.contentRole,
           orientationState: source.orientationState,
           orientationCategory: source.orientationCategory ?? null,
           publishedAt: article.publishedAt,
