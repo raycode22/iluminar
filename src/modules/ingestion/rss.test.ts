@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRssOrAtom } from "@/modules/ingestion/rss";
+import { inspectRssOrAtom, parseRssOrAtom } from "@/modules/ingestion/rss";
 
 describe("parseRssOrAtom", () => {
   it("parses RSS 2.0 metadata and permitted excerpts", () => {
@@ -47,5 +47,17 @@ describe("parseRssOrAtom", () => {
       "<rss><channel><item><title>Missing link</title></item></channel></rss>",
     );
     expect(items).toHaveLength(0);
+  });
+
+  it("verifies feed structure independently of whether it contains items", () => {
+    expect(
+      inspectRssOrAtom(
+        "<rss><channel><title>Empty feed</title></channel></rss>",
+      ),
+    ).toEqual({ valid: true, format: "rss", itemsParsed: 0 });
+    expect(inspectRssOrAtom("<html><body>Not a feed</body></html>")).toEqual({
+      valid: false,
+      error: "XML root is not an RSS or Atom feed",
+    });
   });
 });
