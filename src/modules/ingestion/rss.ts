@@ -1,4 +1,4 @@
-import { XMLParser } from "fast-xml-parser";
+import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { z } from "zod";
 import { canonicalizeArticleUrl } from "@/modules/ingestion/url";
 
@@ -13,6 +13,10 @@ export const rssItemSchema = z.object({
 });
 
 export type RssItem = z.infer<typeof rssItemSchema>;
+
+export type FeedInspection =
+  | { valid: true; format: "rss" | "atom"; itemsParsed: number }
+  | { valid: false; error: string };
 
 function text(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined;
@@ -119,4 +123,49 @@ export function parseRssOrAtom(xml: string): RssItem[] {
   }
 
   return [];
+}
+
+export function inspectRssOrAtom(xml: string): FeedInspection {
+  const validation = XMLValidator.validate(xml);
+  if (validation !== true) {
+    return { valid: false, error: "Response is not well-formed XML" };
+  }
+
+  let document: unknown;
+  try {
+    document = new XMLParser({
+      ignoreAttributes: false,
+      trimValues: true,
+      removeNSPrefix: true,
+    }).parse(xml);
+  } catch {
+    return { valid: false, error: "Response could not be parsed as XML" };
+  }
+  if (!document || typeof document !== "object") {
+    return { valid: false, error: "XML document has no feed root" };
+  }
+
+  const root = document as Record<string, unknown>;
+  const rss = root.rss;
+  if (
+    rss &&
+    typeof rss === "object" &&
+    "channel" in rss &&
+    (rss as { channel?: unknown }).channel &&
+    typeof (rss as { channel: unknown }).channel === "object"
+  ) {
+    return {
+      valid: true,
+      format: "rss",
+      itemsParsed: parseRssOrAtom(xml).length,
+    };
+  }
+  if (root.feed && typeof root.feed === "object") {
+    return {
+      valid: true,
+      format: "atom",
+      itemsParsed: parseRssOrAtom(xml).length,
+    };
+  }
+  return { valid: false, error: "XML root is not an RSS or Atom feed" };
 }
