@@ -54,7 +54,7 @@ export default function FramingPage() {
               aria-label={`Headline and framing comparison for ${story.title}`}
               tabIndex={0}
             >
-              <table className="data-table">
+              <table className="table table-zebra data-table">
                 <caption className="sr-only">
                   Synthetic headline and framing matrix for {story.title}
                 </caption>
