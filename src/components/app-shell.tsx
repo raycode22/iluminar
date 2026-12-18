@@ -7,6 +7,7 @@ import { usePreferences } from "@/components/preferences-provider";
 const navItems = [
   ["Dashboard", "/"],
   ["Stories", "/stories"],
+  ["Sources", "/sources"],
   ["Media Landscape", "/landscape"],
   ["Coverage", "/coverage"],
   ["Framing", "/framing"],
@@ -17,6 +18,7 @@ const navItems = [
 const pageTitles: Record<string, string> = {
   "/": "Today's overview",
   "/stories": "Story coverage comparison",
+  "/sources": "Source registry",
   "/landscape": "Media Landscape",
   "/coverage": "Coverage analysis",
   "/framing": "Headline and framing matrix",
@@ -55,7 +57,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <header className="topbar">
           <div>
             <p className="eyebrow">Philippine media intelligence</p>
-            <h1>{pageTitles[pathname] ?? "Philippine media intelligence"}</h1>
+            <h1>
+              {pageTitles[pathname] ??
+                (pathname.startsWith("/sources/")
+                  ? "Source registry"
+                  : "Philippine media intelligence")}
+            </h1>
           </div>
           <div className="preferences" aria-label="Display preferences">
             <label>
