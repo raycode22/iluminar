@@ -438,7 +438,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
               </dl>
               <button
                 type="button"
-                className="nav-link registry-action"
+                className="btn btn-outline btn-sm registry-action"
                 onClick={() => void verifyFeed()}
                 disabled={verifying || ingesting}
               >
@@ -450,7 +450,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
               record.endpoint.termsReviewed ? (
                 <button
                   type="button"
-                  className="nav-link registry-action"
+                  className="btn btn-outline btn-sm registry-action"
                   onClick={() => void runIngestion()}
                   disabled={ingesting || verifying}
                 >
@@ -464,7 +464,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
         </article>
       </section>
 
-      <section>
+      <section className="registry-detail-section card bg-base-100">
         <h2>Source-role suggestions</h2>
         {record.roles.length ? (
           <div className="source-role-review-list">
@@ -506,6 +506,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                     <label>
                       Review rationale
                       <textarea
+                        className="textarea textarea-bordered"
                         required
                         minLength={10}
                         maxLength={3000}
@@ -526,6 +527,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                     <label>
                       Evidence URL
                       <input
+                        className="input input-bordered"
                         type="url"
                         required
                         value={roleReviewInputs[assignment.id]?.sourceUrl ?? ""}
@@ -545,6 +547,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                     <label>
                       Evidence note
                       <input
+                        className="input input-bordered"
                         required
                         maxLength={500}
                         value={roleReviewInputs[assignment.id]?.note ?? ""}
@@ -565,7 +568,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                     <div className="registry-row-actions">
                       <button
                         type="button"
-                        className="nav-link registry-action"
+                        className="btn btn-primary btn-sm registry-action"
                         onClick={() =>
                           void reviewRole(assignment.id, "reviewed")
                         }
@@ -577,7 +580,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                       </button>
                       <button
                         type="button"
-                        className="nav-link registry-action"
+                        className="btn btn-outline btn-sm registry-action"
                         onClick={() =>
                           void reviewRole(assignment.id, "rejected")
                         }
@@ -596,7 +599,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
         )}
       </section>
 
-      <section>
+      <section className="registry-detail-section card bg-base-100">
         <h2>Source-role review history</h2>
         {record.roleReviewHistory.length ? (
           <ul>
@@ -614,7 +617,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
         )}
       </section>
 
-      <section>
+      <section className="registry-detail-section card bg-base-100">
         <h2>Feed verification history</h2>
         {record.verificationHistory.length ? (
           <div
@@ -623,7 +626,7 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
             aria-label="Feed verification history"
             tabIndex={0}
           >
-            <table className="data-table">
+            <table className="table table-zebra data-table">
               <thead>
                 <tr>
                   <th scope="col">Checked at</th>
