@@ -522,6 +522,157 @@ select {
   gap: 1rem;
 }
 
+.registry-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--raised);
+}
+
+.registry-actions p,
+.registry-message {
+  margin: 0;
+  color: var(--muted);
+}
+
+.registry-action {
+  width: fit-content;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.registry-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.registry-row-actions {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.registry-message {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface);
+}
+
+.registry-error {
+  color: var(--danger);
+}
+
+.source-directory-detail {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.source-directory-detail section,
+.source-directory-detail details {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.source-role-review-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.source-role-review-list article {
+  display: grid;
+  gap: 0.5rem;
+  padding: var(--card-padding);
+  border: 1px solid var(--border);
+  border-radius: 0.65rem;
+  background: var(--surface);
+}
+
+.source-role-review-list h3,
+.source-role-review-list p {
+  margin: 0;
+}
+
+.role-review-form {
+  display: grid;
+  gap: 0.65rem;
+  max-width: 42rem;
+}
+
+.role-review-form label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.role-review-form input,
+.role-review-form textarea {
+  min-height: 44px;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 0.55rem;
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.55rem 0.7rem;
+  font: inherit;
+}
+
+.role-review-form textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.source-directory-detail h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.source-directory-detail dl {
+  display: grid;
+  grid-template-columns: minmax(10rem, 0.65fr) minmax(0, 1.35fr);
+  gap: 0.5rem 1rem;
+  margin: 0;
+}
+
+.source-directory-detail dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.source-directory-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.source-directory-detail details > dl > div {
+  display: contents;
+}
+
+.registry-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.registry-detail-grid article {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  padding: var(--card-padding);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
 .filter-grid {
   display: grid;
   grid-template-columns: minmax(12rem, 2fr) repeat(3, minmax(9rem, 1fr));
@@ -888,6 +1039,10 @@ select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .registry-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
   .relationship-state-grid {
     grid-template-columns: 1fr;
   }
@@ -919,6 +1074,16 @@ select {
   .filter-grid,
   .coverage-summary-grid {
     grid-template-columns: 1fr;
+  }
+
+  .registry-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .source-directory-detail dl {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
   }
 
   .story-card-heading,
