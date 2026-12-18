@@ -1,0 +1,80 @@
+import { z } from "zod";
+import { count, desc, ilike } from "drizzle-orm";
+import { db } from "@/server/db";
+import { entities } from "@/server/db/schema";
+import { handleApiError, requireEditor } from "@/server/api";
+
+const querySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  search: z.string().trim().max(200).optional(),
+});
+
+const createEntitySchema = z.object({
+  entityType: z.enum([
+    "organization",
+    "publisher",
+    "newsroom",
+    "program",
+    "podcast",
+    "creator",
+    "channel",
+    "agency",
+    "company",
+    "political_actor",
+    "institution",
+    "other",
+  ]),
+  canonicalName: z.string().trim().min(1).max(300),
+  aliases: z.array(z.string().trim().min(1).max(300)).max(50).default([]),
+  metadata: z.record(z.string(), z.unknown()).default({}),
+});
+
+export async function GET(request: Request) {
+  try {
+    const url = new URL(request.url);
+    const query = querySchema.parse({
+      page: url.searchParams.get("page") ?? 1,
+      pageSize: url.searchParams.get("pageSize") ?? 25,
+      search: url.searchParams.get("search") ?? undefined,
+    });
+    const offset = (query.page - 1) * query.pageSize;
+    const search = query.search?.trim();
+    const where = search
+      ? ilike(entities.canonicalName, `%${search}%`)
+      : undefined;
+    const [rows, [{ value: total }]] = await Promise.all([
+      db
+        .select()
+        .from(entities)
+        .where(where)
+        .orderBy(desc(entities.createdAt))
+        .limit(query.pageSize)
+        .offset(offset),
+      db.select({ value: count() }).from(entities).where(where),
+    ]);
+    return Response.json({
+      data: rows,
+      pagination: {
+        page: query.page,
+        pageSize: query.pageSize,
+        total,
+        totalPages: Math.ceil(total / query.pageSize),
+      },
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function POST(request: Request) {
+  const unauthorized = requireEditor(request);
+  if (unauthorized) return unauthorized;
+  try {
+    const body = createEntitySchema.parse(await request.json());
+    const [row] = await db.insert(entities).values(body).returning();
+    return Response.json({ data: row }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

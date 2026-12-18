@@ -45,6 +45,37 @@ export const reviewStatusEnum = pgEnum("review_status", [
   "superseded",
 ]);
 
+export const ingestionRunStatusEnum = pgEnum("ingestion_run_status", [
+  "running",
+  "succeeded",
+  "partial",
+  "failed",
+]);
+
+export const evidenceRelationEnum = pgEnum("evidence_relation", [
+  "supports",
+  "contradicts",
+  "qualifies",
+  "inconclusive",
+]);
+
+export const analyticalDimensionEnum = pgEnum("analytical_dimension", [
+  "political_alignment",
+  "institutional_orientation",
+  "editorial_perspective",
+  "ownership_interests",
+  "issue_perspective",
+  "geographic_perspective",
+  "coverage_diversity",
+  "article_framing",
+]);
+
+export const analyticalLayerEnum = pgEnum("analytical_layer", [
+  "media_landscape",
+  "coverage_comparison",
+  "claim_analysis",
+]);
+
 export const entities = pgTable(
   "entities",
   {
@@ -83,6 +114,13 @@ export const sourceEndpoints = pgTable(
     externalId: varchar("external_id", { length: 300 }),
     termsReviewed: boolean("terms_reviewed").notNull().default(false),
     status: varchar("status", { length: 40 }).notNull().default("active"),
+    pollIntervalSeconds: integer("poll_interval_seconds")
+      .notNull()
+      .default(3600),
+    lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+    nextPollAt: timestamp("next_poll_at", { withTimezone: true }),
+    policyReviewedAt: timestamp("policy_reviewed_at", { withTimezone: true }),
+    robotsDirective: varchar("robots_directive", { length: 40 }),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
       .notNull()
@@ -246,5 +284,170 @@ export const methodologyVersions = pgTable(
   },
   (table) => [
     uniqueIndex("methodology_name_version_idx").on(table.name, table.version),
+  ],
+);
+
+export const contentItemRevisions = pgTable(
+  "content_item_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    observedAt: timestamp("observed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    title: text("title").notNull(),
+    permittedExcerpt: text("permitted_excerpt"),
+    metadata: jsonb("metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+  },
+  (table) => [index("content_item_revisions_item_idx").on(table.contentItemId)],
+);
+
+export const ingestionRuns = pgTable(
+  "ingestion_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    endpointId: uuid("endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id),
+    status: ingestionRunStatusEnum("status").notNull().default("running"),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    httpStatus: integer("http_status"),
+    itemsSeen: integer("items_seen").notNull().default(0),
+    itemsCreated: integer("items_created").notNull().default(0),
+    itemsUpdated: integer("items_updated").notNull().default(0),
+    duplicatesFound: integer("duplicates_found").notNull().default(0),
+    errorCode: varchar("error_code", { length: 100 }),
+    errorMessage: text("error_message"),
+    extractionVersion: varchar("extraction_version", { length: 80 }).notNull(),
+    retryCount: integer("retry_count").notNull().default(0),
+  },
+  (table) => [
+    index("ingestion_runs_endpoint_idx").on(table.endpointId),
+    index("ingestion_runs_started_idx").on(table.startedAt),
+  ],
+);
+
+export const storyClusterCorrections = pgTable(
+  "story_cluster_corrections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storyClusterId: uuid("story_cluster_id").references(
+      () => storyClusters.id,
+      {
+        onDelete: "cascade",
+      },
+    ),
+    contentItemId: uuid("content_item_id").references(() => contentItems.id, {
+      onDelete: "cascade",
+    }),
+    action: varchar("action", { length: 40 }).notNull(),
+    rationale: text("rationale").notNull(),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    methodVersion: varchar("method_version", { length: 80 }).notNull(),
+    matchConfidence: integer("match_confidence"),
+    reviewerState: reviewStatusEnum("reviewer_state")
+      .notNull()
+      .default("under_review"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("story_cluster_corrections_story_idx").on(table.storyClusterId),
+  ],
+);
+
+export const evidenceItems = pgTable(
+  "evidence_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceUrl: text("source_url").notNull(),
+    sourceEntityId: uuid("source_entity_id").references(() => entities.id),
+    contentItemId: uuid("content_item_id").references(() => contentItems.id),
+    evidenceType: varchar("evidence_type", { length: 80 }).notNull(),
+    publicationDate: timestamp("publication_date", { withTimezone: true }),
+    permittedExcerpt: text("permitted_excerpt"),
+    provenance: jsonb("provenance")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    independence: varchar("independence", { length: 80 }),
+    directness: varchar("directness", { length: 80 }),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [index("evidence_items_source_idx").on(table.sourceEntityId)],
+);
+
+export const claims = pgTable("claims", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  normalizedClaim: text("normalized_claim").notNull(),
+  sourceContentItemId: uuid("source_content_item_id").references(
+    () => contentItems.id,
+  ),
+  claimSpan: text("claim_span"),
+  scope: text("scope"),
+  methodVersion: varchar("method_version", { length: 80 }).notNull(),
+  reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const claimEvidence = pgTable(
+  "claim_evidence",
+  {
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => claims.id, { onDelete: "cascade" }),
+    evidenceItemId: uuid("evidence_item_id")
+      .notNull()
+      .references(() => evidenceItems.id, { onDelete: "cascade" }),
+    relation: evidenceRelationEnum("relation").notNull(),
+    rationale: text("rationale").notNull(),
+    confidence: integer("confidence"),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+  },
+  (table) => [
+    uniqueIndex("claim_evidence_pk").on(table.claimId, table.evidenceItemId),
+  ],
+);
+
+export const analyticalAssessments = pgTable(
+  "analytical_assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    subjectEntityId: uuid("subject_entity_id").references(() => entities.id),
+    contentItemId: uuid("content_item_id").references(() => contentItems.id),
+    storyClusterId: uuid("story_cluster_id").references(() => storyClusters.id),
+    layer: analyticalLayerEnum("layer").notNull(),
+    dimension: analyticalDimensionEnum("dimension").notNull(),
+    scope: text("scope").notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    methodVersion: varchar("method_version", { length: 80 }).notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    confidence: integer("confidence"),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("analytical_assessments_subject_idx").on(table.subjectEntityId),
+    index("analytical_assessments_dimension_idx").on(table.dimension),
   ],
 );

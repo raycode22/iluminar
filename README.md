@@ -104,3 +104,9 @@ pnpm build
 ```
 
 The initial application uses synthetic demonstration data. It does not provide real publisher classifications, ownership findings, factual assessments, or calibrated coverage-gap thresholds.
+
+## Milestone 2 API foundation
+
+The local API exposes read-only entity, content-item, story, and source-endpoint records plus RSS/Atom ingestion operations. The OpenAPI summary is available at `/api/openapi.json`.
+
+Editorial mutations require `ILUMINAR_EDITOR_KEY` to be set to at least 16 characters. Send it as `X-Iluminar-Editor-Key`. Until a reviewed authentication and authorization model is implemented, mutation endpoints intentionally return HTTP 503 when the key is not configured and HTTP 401 for an invalid key.
