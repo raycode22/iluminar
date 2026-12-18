@@ -43,6 +43,20 @@
       "when": 1797592231568,
       "tag": "0005_milestone4_claim_assessment_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797599506546,
+      "tag": "0006_careful_arclight",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797600292453,
+      "tag": "0007_zippy_sabra",
+      "breakpoints": true
     }
   ]
 }
