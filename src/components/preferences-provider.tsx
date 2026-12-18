@@ -1,12 +1,52 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useSyncExternalStore,
+} from "react";
 
-export type ThemePreference = "system" | "light" | "dark";
+export const daisyThemeNames = [
+  "light",
+  "dark",
+  "corporate",
+  "nord",
+  "silk",
+  "business",
+  "forest",
+  "coffee",
+  "dracula",
+] as const;
+
+const darkDaisyThemeNames = new Set<string>([
+  "dark",
+  "business",
+  "forest",
+  "coffee",
+  "dracula",
+]);
+
+export type DaisyThemeName = (typeof daisyThemeNames)[number];
+export type ThemePreference = "system" | DaisyThemeName;
 export type DensityPreference = "compact" | "comfortable" | "spacious";
+export type ResolvedTheme = DaisyThemeName;
+
+export function isDaisyThemeName(
+  value: string | null,
+): value is DaisyThemeName {
+  return (
+    value !== null && daisyThemeNames.some((themeName) => themeName === value)
+  );
+}
+
+export function isDarkDaisyTheme(theme: DaisyThemeName): boolean {
+  return darkDaisyThemeNames.has(theme);
+}
 
 type PreferencesContextValue = {
   theme: ThemePreference;
+  resolvedTheme: ResolvedTheme;
   density: DensityPreference;
   setTheme: (theme: ThemePreference) => void;
   setDensity: (density: DensityPreference) => void;
@@ -14,68 +54,99 @@ type PreferencesContextValue = {
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null);
 
+function subscribeToPreferenceChanges(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  window.addEventListener("iluminar-preferences-change", onStoreChange);
+  return () => {
+    window.removeEventListener("storage", onStoreChange);
+    window.removeEventListener("iluminar-preferences-change", onStoreChange);
+  };
+}
+
+function getThemeSnapshot(): ThemePreference {
+  const savedTheme = window.localStorage.getItem("iluminar-theme");
+  return savedTheme === "system" || isDaisyThemeName(savedTheme)
+    ? savedTheme
+    : "system";
+}
+
+function getThemeServerSnapshot(): ThemePreference {
+  return "system";
+}
+
+function getDensitySnapshot(): DensityPreference {
+  const savedDensity = window.localStorage.getItem("iluminar-density");
+  return savedDensity === "compact" ||
+    savedDensity === "comfortable" ||
+    savedDensity === "spacious"
+    ? savedDensity
+    : "comfortable";
+}
+
+function getDensityServerSnapshot(): DensityPreference {
+  return "comfortable";
+}
+
+function subscribeToColorScheme(onStoreChange: () => void) {
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  media.addEventListener("change", onStoreChange);
+  return () => media.removeEventListener("change", onStoreChange);
+}
+
+function getPrefersDarkSnapshot() {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function getPrefersDarkServerSnapshot() {
+  return false;
+}
+
 export function PreferencesProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [theme, setThemeState] = useState<ThemePreference>(() => {
-    if (typeof window === "undefined") return "system";
-    const savedTheme = window.localStorage.getItem("iluminar-theme");
-    if (
-      savedTheme === "system" ||
-      savedTheme === "light" ||
-      savedTheme === "dark"
-    ) {
-      return savedTheme;
-    }
-    return "system";
-  });
-  const [density, setDensityState] = useState<DensityPreference>(() => {
-    if (typeof window === "undefined") return "comfortable";
-    const savedDensity = window.localStorage.getItem("iluminar-density");
-    if (
-      savedDensity === "compact" ||
-      savedDensity === "comfortable" ||
-      savedDensity === "spacious"
-    ) {
-      return savedDensity;
-    }
-    return "comfortable";
-  });
+  const theme = useSyncExternalStore(
+    subscribeToPreferenceChanges,
+    getThemeSnapshot,
+    getThemeServerSnapshot,
+  );
+  const density = useSyncExternalStore(
+    subscribeToPreferenceChanges,
+    getDensitySnapshot,
+    getDensityServerSnapshot,
+  );
+  const prefersDark = useSyncExternalStore(
+    subscribeToColorScheme,
+    getPrefersDarkSnapshot,
+    getPrefersDarkServerSnapshot,
+  );
+  const resolvedTheme: ResolvedTheme =
+    theme === "system" ? (prefersDark ? "dark" : "light") : theme;
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const applyTheme = () => {
-      const isDark = theme === "dark" || (theme === "system" && media.matches);
-      document.documentElement.dataset.theme = isDark ? "dark" : "light";
-    };
-    applyTheme();
-    media.addEventListener("change", applyTheme);
-    return () => media.removeEventListener("change", applyTheme);
-  }, [theme]);
-
-  useEffect(() => {
+    document.documentElement.dataset.theme = resolvedTheme;
     document.documentElement.dataset.density = density;
-  }, [density]);
+  }, [density, resolvedTheme]);
 
   const setTheme = (value: ThemePreference) => {
-    setThemeState(value);
     localStorage.setItem("iluminar-theme", value);
+    window.dispatchEvent(new Event("iluminar-preferences-change"));
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const isDark = value === "dark" || (value === "system" && media.matches);
-    document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    const nextTheme =
+      value === "system" ? (media.matches ? "dark" : "light") : value;
+    document.documentElement.dataset.theme = nextTheme;
   };
 
   const setDensity = (value: DensityPreference) => {
-    setDensityState(value);
     localStorage.setItem("iluminar-density", value);
+    window.dispatchEvent(new Event("iluminar-preferences-change"));
     document.documentElement.dataset.density = value;
   };
 
   return (
     <PreferencesContext.Provider
-      value={{ theme, density, setTheme, setDensity }}
+      value={{ theme, resolvedTheme, density, setTheme, setDensity }}
     >
       {children}
     </PreferencesContext.Provider>
