@@ -4,18 +4,23 @@
 
 The interface should feel coherent, professional, calm, editorial, and information-dense without becoming cluttered. Prioritize readability, source transparency, evidence inspection, and predictable navigation. The product must make analytical uncertainty and data limitations visible without overwhelming readers.
 
-## 2. Approved base palette
+## 2. Application theme and brand palette
 
-Source palette: Color Hunt `19183B 708993 A1C2BD E7F2EF`.
+Use DaisyUI's built-in `light` and `dark` themes as the application color
+system. Keep their default semantic colors intact and consume DaisyUI theme
+variables for surfaces, text, controls, status, and focus states. Do not
+redefine the built-in theme colors.
 
-| Token seed  | Hex       | Intended role                                            |
-| ----------- | --------- | -------------------------------------------------------- |
-| Deep indigo | `#19183B` | Primary brand, strong text/controls, dark-surface anchor |
-| Blue-gray   | `#708993` | Secondary brand, muted emphasis, supporting UI           |
-| Muted sage  | `#A1C2BD` | Soft accents, selected surfaces, supportive indicators   |
-| Pale mint   | `#E7F2EF` | Light canvas, subtle panels, quiet highlights            |
+Iluminar's supplied brand artwork retains its original palette; these colors
+are for identity assets, not the application's main interface theme. Source
+palette: Color Hunt `19183B 708993 A1C2BD E7F2EF`.
 
-Seeds are not permission to use low-contrast combinations. Validate all pairings and add neutral, border, focus, danger, warning, success, and information tokens.
+| Token seed  | Hex       | Intended role          |
+| ----------- | --------- | ---------------------- |
+| Deep indigo | `#19183B` | Iluminar brand artwork |
+| Blue-gray   | `#708993` | Iluminar brand artwork |
+| Muted sage  | `#A1C2BD` | Iluminar brand artwork |
+| Pale mint   | `#E7F2EF` | Iluminar brand artwork |
 
 ## 3. Semantic tokens
 
@@ -24,10 +29,14 @@ Define purpose-based tokens such as background, surface, raised surface, text, m
 ## 4. Theme behavior
 
 - **System** — default; follows `prefers-color-scheme` and responds to OS changes.
-- **Light** — explicit persisted override.
-- **Dark** — explicit persisted override.
+- **Light / Dark** — DaisyUI's default palettes and explicit persisted overrides.
+- **Additional palettes** — Corporate, Nord, Silk, Business, Forest, Coffee,
+  and Dracula; persisted in the browser and previewed with their DaisyUI color
+  tokens in Settings.
 
 Prevent theme flash where practical and avoid server-render/hydration mismatch.
+Keep theme selection in Settings; the application header uses an accessible
+icon button to switch directly between the effective light and dark themes.
 
 ## 5. Density behavior
 
@@ -36,6 +45,7 @@ Prevent theme flash where practical and avoid server-render/hydration mismatch.
 - **Spacious** — more whitespace and component padding.
 
 Density affects spacing, row height, card padding, and table layout—not body text legibility, focus visibility, or minimum interactive target sizes. Persist preference locally.
+Provide density selection in Settings rather than the application header.
 
 ## 6. Information architecture and comparison UI
 
