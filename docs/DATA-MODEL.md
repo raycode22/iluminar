@@ -9,10 +9,13 @@ This is a domain outline, not a final schema. Translate it into normalized Postg
 - `source_endpoints`: website, RSS/Atom feed, public API, YouTube channel, podcast feed, public social account, or other endpoint; endpoint owner entity, platform, URL/ID, access method, terms/policy review, status, and health.
 - `source_facets`: normalized or controlled-vocabulary tags for source type, medium, geography, language, and content mode. Facets overlap; do not encode them as one exclusive category.
 - `source_endpoint_facets`: many-to-many endpoint/source facet assignments with provenance and dates.
+- `entity_source_roles` / `entity_source_role_review_history`: overlapping source-role assignments and append-only human review decisions with evidence references. A CSV type may suggest a role but must not set orientation, editorial practice, ownership, or credibility.
+- `source_directory_import_runs` / `source_directory_entries`: transactional import history and the latest preserved CSV row, mapped fields, stable key, entity/endpoint association, and raw headers/cells. Re-imports must be idempotent and must not overwrite independently reviewed entity or endpoint fields.
+- `source_endpoints` feed-verification fields: application verification status, check/success timestamps, error, HTTP status, parser result, and method. `feed_verification_attempts` is an append-only history, separate from source review and ingestion runs.
 
 ## 2. Content and story intelligence
 
-- `content_items`: normalized article, episode, video, post, livestream, or other item. Store source endpoint/entity, canonical URL/platform ID, title, author/host, content mode, language, published/updated/collected timestamps, permitted excerpt/reference, extraction metadata/version, fingerprint, and rights/retention metadata.
+- `content_items`: normalized article, episode, video, post, livestream, or other item. Store source endpoint/entity, canonical URL/platform ID, title, author/host, content mode and distinct content role, language, published/updated/collected timestamps, permitted excerpt/reference, extraction metadata/version, fingerprint, and rights/retention metadata.
 - `content_item_revisions`: observed headline/metadata revisions and correction history; avoid overwriting historical facts silently.
 - `story_clusters`: event/issue identity, summary, location/topic, status, time range, and review metadata.
 - `story_cluster_items`: item membership, match confidence/signals, method version, reviewer state, and inclusion/exclusion rationale.
@@ -56,6 +59,7 @@ This is a domain outline, not a final schema. Translate it into normalized Postg
 
 - Use foreign keys, unique canonical identifiers, check constraints, and indexes aligned to actual queries.
 - Model relationships and facets with join tables; do not store arrays of arbitrary labels where referential integrity matters.
+- Independent newsroom coverage requires an eligible reviewed newsroom role and journalism/reporting content. Government communications, official information, state broadcaster, aggregator, and primary-information records are excluded from that measure; disclose exclusions rather than silently counting them as newsroom coverage.
 - Store timestamps in UTC; retain original timezone/offset where supplied and display local time appropriately.
 - Preserve effective dates and observation dates separately.
 - Make ingestion and job processing idempotent.
