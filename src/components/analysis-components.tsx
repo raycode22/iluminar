@@ -20,7 +20,11 @@ export function PageIntro({
 
 export function SyntheticNotice() {
   return (
-    <section className="synthetic-notice" role="note" aria-label="Data notice">
+    <section
+      className="alert alert-warning synthetic-notice"
+      role="note"
+      aria-label="Data notice"
+    >
       <strong>Synthetic demonstration</strong>
       <p>
         Every publisher, article, event, relationship, and evidence reference on
@@ -42,12 +46,14 @@ export function AnalysisPanel({
   children: ReactNode;
 }) {
   return (
-    <section className="analysis-panel" id={id}>
-      <div className="analysis-panel-heading">
-        <h3>{title}</h3>
-        {description ? <p>{description}</p> : null}
+    <section className="analysis-panel card bg-base-100" id={id}>
+      <div className="analysis-panel-body card-body">
+        <div className="analysis-panel-heading">
+          <h3>{title}</h3>
+          {description ? <p>{description}</p> : null}
+        </div>
+        {children}
       </div>
-      {children}
     </section>
   );
 }
@@ -63,5 +69,16 @@ export function StatusTag({
   children: ReactNode;
   tone?: "neutral" | "warning" | "info";
 }) {
-  return <span className={`status-tag status-tag-${tone}`}>{children}</span>;
+  const badgeTone =
+    tone === "warning"
+      ? "badge-warning"
+      : tone === "info"
+        ? "badge-info"
+        : "badge-neutral";
+
+  return (
+    <span className={`badge badge-outline status-tag ${badgeTone}`}>
+      {children}
+    </span>
+  );
 }
