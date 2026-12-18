@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("dashboard renders synthetic data and display preferences", async ({
+test("dashboard renders synthetic data and a theme toggle", async ({
   page,
 }) => {
   await page.goto("/");
@@ -8,14 +8,60 @@ test("dashboard renders synthetic data and display preferences", async ({
   await expect(
     page.getByRole("heading", { name: "Today's overview" }),
   ).toBeVisible();
+  await expect(
+    page.locator('a[aria-label="Iluminar dashboard"] img'),
+  ).toBeVisible();
+  await expect(page.getByRole("img", { name: "Iluminar logo" })).toBeVisible();
+  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute(
+    "href",
+    /\/favicon\.ico/,
+  );
   await expect(page.getByText("Demonstration data")).toBeVisible();
   await expect(page.getByText("Monitored stories")).toBeVisible();
+  await expect(page.locator("nav .nav-icon")).toHaveCount(9);
+  await expect(page.locator("nav .nav-icon").first()).toHaveAttribute(
+    "src",
+    /cdn\.jsdelivr\.net\/npm\/@fluentui\/svg-icons@1\.1\.348/,
+  );
+  await expect(page.locator("body")).toHaveCSS(
+    "font-family",
+    /Atkinson Hyperlegible/,
+  );
 
-  await page.getByLabel("Appearance").selectOption("dark");
+  await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(
+    page.getByRole("button", { name: "Switch to light theme" }),
+  ).toBeVisible();
+});
 
-  await page.getByLabel("Density").selectOption("compact");
+test("settings page persists theme and density preferences", async ({
+  page,
+}) => {
+  await page.goto("/settings");
+
+  await expect(
+    page.getByRole("heading", { name: "Make Iluminar yours" }),
+  ).toBeVisible();
+  await page.getByRole("radio", { name: /Nord/ }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+  await page.getByRole("radio", { name: /Compact/ }).check();
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+  await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
+  await expect(page.getByRole("radio", { name: /Nord/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Compact/ })).toBeChecked();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const documentWidth = await page.evaluate(
+    () => document.documentElement.scrollWidth,
+  );
+  const viewportWidth = await page.evaluate(
+    () => document.documentElement.clientWidth,
+  );
+  expect(documentWidth).toBeLessThanOrEqual(viewportWidth);
 });
 
 test("dashboard remains usable at mobile viewport", async ({ page }) => {
@@ -24,6 +70,13 @@ test("dashboard remains usable at mobile viewport", async ({ page }) => {
 
   await expect(page.getByRole("navigation")).toBeVisible();
   await expect(page.getByText("Observed items")).toBeVisible();
+  const documentWidth = await page.evaluate(
+    () => document.documentElement.scrollWidth,
+  );
+  const viewportWidth = await page.evaluate(
+    () => document.documentElement.clientWidth,
+  );
+  expect(documentWidth).toBeLessThanOrEqual(viewportWidth);
 });
 
 test("media landscape filters synthetic sources and paginates", async ({
@@ -170,4 +223,57 @@ test("protected editorial API rejects unauthenticated mutations", async ({
     },
   );
   expect(sourceRoleReview.status()).toBe(401);
+});
+
+test("every protected mutation route rejects unauthenticated requests", async ({
+  request,
+}) => {
+  const protectedMutations: Array<{
+    method: "POST" | "PATCH";
+    path: string;
+  }> = [
+    { method: "POST", path: "/api/admin/users" },
+    {
+      method: "POST",
+      path: "/api/claims/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/assessments",
+    },
+    { method: "POST", path: "/api/disputes" },
+    {
+      method: "PATCH",
+      path: "/api/disputes/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+    },
+    { method: "POST", path: "/api/entities" },
+    { method: "POST", path: "/api/ingestion/due" },
+    {
+      method: "POST",
+      path: "/api/ingestion/run/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+    },
+    { method: "POST", path: "/api/ingestion/sources" },
+    {
+      method: "PATCH",
+      path: "/api/ingestion/sources/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+    },
+    { method: "POST", path: "/api/reviews" },
+    { method: "POST", path: "/api/source-directory/import" },
+    {
+      method: "POST",
+      path: "/api/source-directory/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/verify-feed",
+    },
+    {
+      method: "PATCH",
+      path: "/api/source-directory/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/roles/034baf03-6425-486d-8fe1-7119bb8d7556",
+    },
+    {
+      method: "POST",
+      path: "/api/stories/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/correction",
+    },
+  ];
+
+  for (const mutation of protectedMutations) {
+    const response = await request.fetch(mutation.path, {
+      method: mutation.method,
+      data: {},
+    });
+    expect(response.status(), `${mutation.method} ${mutation.path}`).toBe(401);
+  }
 });
