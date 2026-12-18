@@ -31,7 +31,7 @@ export default function OwnershipPage() {
           aria-label="Synthetic ownership relationship ledger"
           tabIndex={0}
         >
-          <table className="data-table">
+          <table className="table table-zebra data-table">
             <caption className="sr-only">
               Fictional relationship ledger example
             </caption>
