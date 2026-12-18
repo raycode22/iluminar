@@ -95,6 +95,56 @@ export const sourceValidationStatusEnum = pgEnum("source_validation_status", [
   "suspended",
 ]);
 
+export const feedVerificationStatusEnum = pgEnum("feed_verification_status", [
+  "not_checked",
+  "live_verified",
+  "third_party_listed_not_tested",
+  "not_found",
+  "invalid_feed",
+  "blocked",
+  "robots_disallowed",
+  "temporarily_unavailable",
+  "under_review",
+]);
+
+export const sourceRoleEnum = pgEnum("source_role", [
+  "news_publisher",
+  "broadcast_newsroom",
+  "radio_newsroom",
+  "state_broadcaster",
+  "regional_local_publisher",
+  "government_communications_agency",
+  "official_data_public_information_agency",
+  "investigative_organization",
+  "fact_checking_organization",
+  "media_watchdog",
+  "alternative_grassroots_media",
+  "news_aggregator",
+  "international_news_organization",
+  "diaspora_publication",
+  "other_unclassified",
+]);
+
+export const sourceRoleReviewStatusEnum = pgEnum("source_role_review_status", [
+  "suggested",
+  "reviewed",
+  "rejected",
+  "superseded",
+  "synthetic_fixture",
+]);
+
+export const contentRoleEnum = pgEnum("content_role", [
+  "journalism_reporting",
+  "government_announcement",
+  "official_statistical_release",
+  "weather_disaster_advisory",
+  "regulatory_institutional_document",
+  "fact_check",
+  "media_monitoring_report",
+  "commentary_opinion",
+  "aggregated_republished_content",
+]);
+
 export const editorialOrientationCategoryEnum = pgEnum(
   "editorial_orientation_category",
   [
@@ -185,6 +235,25 @@ export const sourceEndpoints = pgTable(
     validationStatus: sourceValidationStatusEnum("validation_status")
       .notNull()
       .default("unvalidated"),
+    feedVerificationStatus: feedVerificationStatusEnum(
+      "feed_verification_status",
+    )
+      .notNull()
+      .default("not_checked"),
+    feedLastCheckedAt: timestamp("feed_last_checked_at", {
+      withTimezone: true,
+    }),
+    feedLastSuccessfulAt: timestamp("feed_last_successful_at", {
+      withTimezone: true,
+    }),
+    feedLastError: text("feed_last_error"),
+    feedHttpStatus: integer("feed_http_status"),
+    feedParserResult: jsonb("feed_parser_result")
+      .$type<Record<string, unknown> | null>()
+      .default(null),
+    feedVerificationMethod: varchar("feed_verification_method", {
+      length: 100,
+    }),
     deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
     feedFormat: varchar("feed_format", { length: 40 })
       .notNull()
@@ -309,6 +378,7 @@ export const contentItems = pgTable(
     title: text("title").notNull(),
     author: varchar("author", { length: 300 }),
     contentMode: varchar("content_mode", { length: 80 }),
+    contentRole: contentRoleEnum("content_role"),
     language: varchar("language", { length: 40 }),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true }),
@@ -633,6 +703,168 @@ export const sourceReviewHistory = pgTable(
   },
   (table) => [
     index("source_review_history_source_idx").on(table.sourceEndpointId),
+  ],
+);
+
+export const sourceDirectoryImportRuns = pgTable(
+  "source_directory_import_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceFilename: varchar("source_filename", { length: 300 }).notNull(),
+    sourceSha256: varchar("source_sha256", { length: 64 }).notNull(),
+    requestedByUserId: uuid("requested_by_user_id").references(() => users.id),
+    status: varchar("status", { length: 24 }).notNull(),
+    parsedRows: integer("parsed_rows").notNull().default(0),
+    blankRows: integer("blank_rows").notNull().default(0),
+    namedRecords: integer("named_records").notNull().default(0),
+    insertedRecords: integer("inserted_records").notNull().default(0),
+    updatedRecords: integer("updated_records").notNull().default(0),
+    skippedRecords: integer("skipped_records").notNull().default(0),
+    rejectedRecords: integer("rejected_records").notNull().default(0),
+    report: jsonb("report")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("source_directory_import_runs_created_idx").on(table.createdAt),
+  ],
+);
+
+export const sourceDirectoryEntries = pgTable(
+  "source_directory_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    stableKey: varchar("stable_key", { length: 300 }).notNull(),
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => entities.id, { onDelete: "cascade" }),
+    endpointId: uuid("endpoint_id").references(() => sourceEndpoints.id, {
+      onDelete: "set null",
+    }),
+    lastImportRunId: uuid("last_import_run_id")
+      .notNull()
+      .references(() => sourceDirectoryImportRuns.id),
+    rowNumber: integer("row_number").notNull(),
+    displayName: text("display_name").notNull(),
+    sourceType: text("source_type"),
+    coverageFocus: text("coverage_focus"),
+    websiteUrl: text("website_url"),
+    candidateFeedUrl: text("candidate_feed_url"),
+    feedStatusClaim: text("feed_status_claim"),
+    socialPresenceNotes: text("social_presence_notes"),
+    verificationNotes: text("verification_notes"),
+    notes: text("notes"),
+    rawHeaders: text("raw_headers").array().notNull(),
+    rawCells: text("raw_cells").array().notNull(),
+    normalizedName: varchar("normalized_name", { length: 300 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("source_directory_entries_stable_key_idx").on(table.stableKey),
+    uniqueIndex("source_directory_entries_entity_idx").on(table.entityId),
+    uniqueIndex("source_directory_entries_normalized_name_idx").on(
+      table.normalizedName,
+    ),
+    index("source_directory_entries_import_run_idx").on(table.lastImportRunId),
+  ],
+);
+
+export const entitySourceRoles = pgTable(
+  "entity_source_roles",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => entities.id, { onDelete: "cascade" }),
+    role: sourceRoleEnum("role").notNull(),
+    reviewStatus: sourceRoleReviewStatusEnum("review_status")
+      .notNull()
+      .default("suggested"),
+    rationale: text("rationale"),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    sourceDirectoryEntryId: uuid("source_directory_entry_id").references(
+      () => sourceDirectoryEntries.id,
+      { onDelete: "set null" },
+    ),
+    reviewedByUserId: uuid("reviewed_by_user_id").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("entity_source_roles_entity_role_idx").on(
+      table.entityId,
+      table.role,
+    ),
+    index("entity_source_roles_review_status_idx").on(table.reviewStatus),
+  ],
+);
+
+export const entitySourceRoleReviewHistory = pgTable(
+  "entity_source_role_review_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entitySourceRoleId: uuid("entity_source_role_id")
+      .notNull()
+      .references(() => entitySourceRoles.id, { onDelete: "cascade" }),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id),
+    previousStatus: sourceRoleReviewStatusEnum("previous_status"),
+    nextStatus: sourceRoleReviewStatusEnum("next_status").notNull(),
+    rationale: text("rationale").notNull(),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("entity_source_role_review_history_role_idx").on(
+      table.entitySourceRoleId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const feedVerificationAttempts = pgTable(
+  "feed_verification_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceEndpointId: uuid("source_endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    initiatedByUserId: uuid("initiated_by_user_id").references(() => users.id),
+    status: feedVerificationStatusEnum("status").notNull(),
+    robotsStatus: varchar("robots_status", { length: 24 }),
+    httpStatus: integer("http_status"),
+    parserResult: jsonb("parser_result")
+      .$type<Record<string, unknown> | null>()
+      .default(null),
+    error: text("error"),
+    method: varchar("method", { length: 100 }).notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("feed_verification_attempts_endpoint_idx").on(
+      table.sourceEndpointId,
+      table.checkedAt,
+    ),
   ],
 );
 
