@@ -7,6 +7,11 @@ import {
   type CoverageBucket,
   type EditorialOrientationCategory,
 } from "@/domain/media-intelligence";
+import {
+  contentRoleSchema,
+  isIndependentNewsroomCoverage,
+  sourceRoleAssignmentSchema,
+} from "@/modules/sources/taxonomy";
 
 export const coverageRecordSchema = z
   .object({
@@ -14,6 +19,8 @@ export const coverageRecordSchema = z
     storyId: z.string().min(1),
     sourceId: z.string().min(1),
     publisherId: z.string().min(1),
+    sourceRoles: sourceRoleAssignmentSchema.array().min(1),
+    contentRole: contentRoleSchema,
     orientationState: orientationStateSchema,
     orientationCategory: editorialOrientationCategorySchema.nullable(),
     publishedAt: z.string().datetime(),
@@ -99,6 +106,15 @@ export function calculateObservedCoverage(input: CoverageCalculationInput) {
     }
     if (!item.eligible) {
       exclude(item.exclusionReason ?? "ineligible");
+      continue;
+    }
+    if (
+      !isIndependentNewsroomCoverage({
+        sourceRoles: item.sourceRoles,
+        contentRole: item.contentRole,
+      })
+    ) {
+      exclude("not_independent_newsroom_coverage");
       continue;
     }
     if (seenArticleIds.has(item.articleId)) {
@@ -284,6 +300,7 @@ export function evaluateCoverageGap(input: {
 
   const policy = coverageGapPolicySchema.parse(input.policy);
   const seenArticleIds = new Set<string>();
+  let excludedNonIndependentCount = 0;
   const records = input.items
     .map((item) => coverageRecordSchema.parse(item))
     .filter((item) => item.storyId === input.storyId && item.eligible)
@@ -293,6 +310,14 @@ export function evaluateCoverageGap(input: {
         timestamp >= new Date(policy.window.start).getTime() &&
         timestamp <= new Date(policy.window.end).getTime()
       );
+    })
+    .filter((item) => {
+      const independent = isIndependentNewsroomCoverage({
+        sourceRoles: item.sourceRoles,
+        contentRole: item.contentRole,
+      });
+      if (!independent) excludedNonIndependentCount += 1;
+      return independent;
     })
     .filter((item) => {
       if (seenArticleIds.has(item.articleId)) return false;
@@ -330,6 +355,7 @@ export function evaluateCoverageGap(input: {
       window: policy.window,
       observedReferenceCount,
       observedComparisonCount,
+      excludedNonIndependentCount,
       baselineRatio,
       observedRatio,
       reason:
@@ -353,6 +379,7 @@ export function evaluateCoverageGap(input: {
     window: policy.window,
     observedReferenceCount,
     observedComparisonCount,
+    excludedNonIndependentCount,
     baselineRatio,
     observedRatio,
     ratioToBaseline,
