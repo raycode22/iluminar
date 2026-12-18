@@ -19,6 +19,8 @@ function item(
     storyId: "story-1",
     sourceId: "source-1",
     publisherId: "publisher-1",
+    sourceRoles: [{ role: "news_publisher", reviewStatus: "reviewed" }],
+    contentRole: "journalism_reporting",
     orientationState: "category_assigned",
     orientationCategory: "grassroots_progressive_left",
     publishedAt: "2026-04-03T08:00:00.000Z",
@@ -163,6 +165,37 @@ describe("calculateObservedCoverage", () => {
     expect(result.denominator).toBe(1);
     expect(result.exclusions).toEqual([
       { reason: "outside_time_window", count: 1 },
+    ]);
+  });
+
+  it("excludes government primary-information records from newsroom coverage", () => {
+    const result = calculateObservedCoverage({
+      storyId: "story-1",
+      methodologyVersion: "coverage-counts-test-v1",
+      items: [
+        item({ articleId: "news-report" }),
+        item({
+          articleId: "official-release",
+          sourceId: "agency-endpoint",
+          publisherId: "agency-entity",
+          sourceRoles: [
+            {
+              role: "official_data_public_information_agency",
+              reviewStatus: "reviewed",
+            },
+          ],
+          contentRole: "official_statistical_release",
+          orientationState: "unclassified",
+          orientationCategory: null,
+        }),
+      ],
+      window,
+    });
+
+    expect(result.denominator).toBe(1);
+    expect(result.uniquePublisherCount).toBe(1);
+    expect(result.exclusions).toEqual([
+      { reason: "not_independent_newsroom_coverage", count: 1 },
     ]);
   });
 
