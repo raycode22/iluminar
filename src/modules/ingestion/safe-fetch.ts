@@ -1,96 +1,326 @@
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import type { LookupAddress, LookupOptions } from "node:dns";
+import ipaddr from "ipaddr.js";
+import { Agent, fetch as undiciFetch } from "undici";
 
 export type SafeFetchResult =
   | { ok: true; status: number; body: string; contentType: string | null }
   | { ok: false; status: number | null; errorCode: string; message: string };
 
-function isPrivateAddress(address: string): boolean {
-  if (isIP(address) === 4) {
-    const parts = address.split(".").map(Number);
-    return (
-      parts[0] === 10 ||
-      parts[0] === 127 ||
-      parts[0] === 0 ||
-      (parts[0] === 169 && parts[1] === 254) ||
-      (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) ||
-      (parts[0] === 192 && parts[1] === 168) ||
-      (parts[0] === 100 && parts[1] >= 64 && parts[1] <= 127)
-    );
+type ResolvedAddress = LookupAddress;
+type SafeHttpResponse = Awaited<ReturnType<typeof undiciFetch>>;
+type PinnedLookup = (
+  hostname: string,
+  options: LookupOptions,
+  callback: (
+    error: NodeJS.ErrnoException | null,
+    address: string | LookupAddress[],
+    family?: number,
+  ) => void,
+) => void;
+
+export type PinnedDestination = {
+  hostname: string;
+  address: string;
+  family: number;
+};
+
+export type SafeFetchOptions = {
+  timeoutMs?: number;
+  maxBytes?: number;
+  maxRedirects?: number;
+  onRequest?: (url: URL, redirectCount: number) => Promise<void>;
+};
+
+export type SafeFetchDependencies = {
+  resolve: (hostname: string) => Promise<ResolvedAddress[]>;
+  request: typeof undiciFetch;
+  createAgent: (destination: PinnedDestination, timeoutMs: number) => Agent;
+};
+
+export class SafeFetchPolicyError extends Error {
+  constructor(
+    readonly errorCode: string,
+    message: string,
+  ) {
+    super(message);
   }
-  const normalized = address.toLowerCase();
-  return (
-    normalized === "::1" ||
-    normalized === "::" ||
-    normalized.startsWith("fc") ||
-    normalized.startsWith("fd") ||
-    normalized.startsWith("fe8") ||
-    normalized.startsWith("fe9") ||
-    normalized.startsWith("fea") ||
-    normalized.startsWith("feb") ||
-    normalized.startsWith("ff")
-  );
 }
 
-async function validateUrl(value: string): Promise<URL> {
-  const url = new URL(value);
+function normalizeHostname(hostname: string): string {
+  const withoutBrackets =
+    hostname.startsWith("[") && hostname.endsWith("]")
+      ? hostname.slice(1, -1)
+      : hostname;
+  const normalized = withoutBrackets.replace(/\.$/, "").toLowerCase();
+  if (
+    normalized.length === 0 ||
+    normalized.length > 253 ||
+    normalized.includes("%") ||
+    /\s|[/\\?#@]/.test(normalized)
+  ) {
+    throw new Error("Malformed hostname");
+  }
+  return normalized;
+}
+
+export function isPermittedPublicAddress(address: string): boolean {
+  try {
+    const parsed = ipaddr.parse(address);
+    if (
+      parsed.kind() === "ipv6" &&
+      "isIPv4MappedAddress" in parsed &&
+      parsed.isIPv4MappedAddress()
+    ) {
+      return false;
+    }
+    return parsed.range() === "unicast";
+  } catch {
+    return false;
+  }
+}
+
+export function createPinnedLookup(
+  expectedHostname: string,
+  address: string,
+  family: number,
+): PinnedLookup {
+  const parsedAddress = ipaddr.parse(address);
+  if (
+    !isPermittedPublicAddress(address) ||
+    (family !== 4 && family !== 6) ||
+    parsedAddress.kind() !== (family === 4 ? "ipv4" : "ipv6")
+  ) {
+    throw new Error(
+      "Pinned connection address is not a permitted public address",
+    );
+  }
+  const expected = normalizeHostname(expectedHostname);
+  return (hostname, options, callback) => {
+    let requested: string;
+    try {
+      requested = normalizeHostname(hostname);
+    } catch {
+      const error: NodeJS.ErrnoException = Object.assign(
+        new Error("Connection hostname differs from validated destination"),
+        { code: "ENOTFOUND" },
+      );
+      callback(error, "", 0);
+      return;
+    }
+    if (requested !== expected) {
+      const error: NodeJS.ErrnoException = Object.assign(
+        new Error("Connection hostname differs from validated destination"),
+        { code: "ENOTFOUND" },
+      );
+      callback(error, "", 0);
+      return;
+    }
+    if (options.all) {
+      callback(null, [{ address, family }]);
+      return;
+    }
+    callback(null, address, family);
+  };
+}
+
+async function resolveDestination(
+  value: string,
+  resolve: SafeFetchDependencies["resolve"],
+): Promise<{ url: URL; destination: PinnedDestination }> {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error("Feed URL is malformed");
+  }
   if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error("Only HTTP and HTTPS feeds are permitted");
   }
   if (url.username || url.password) {
     throw new Error("URL credentials are not permitted");
   }
-  if (isIP(url.hostname)) {
-    if (isPrivateAddress(url.hostname))
-      throw new Error("Private addresses are blocked");
-  } else {
-    const addresses = await lookup(url.hostname, { all: true });
+
+  const hostname = normalizeHostname(url.hostname);
+  let addresses: ResolvedAddress[];
+  const literal = ipaddr.isValid(hostname) ? ipaddr.parse(hostname) : null;
+  if (literal) {
     if (
-      addresses.length === 0 ||
-      addresses.some((address) => isPrivateAddress(address.address))
+      literal.kind() === "ipv6" &&
+      "isIPv4MappedAddress" in literal &&
+      literal.isIPv4MappedAddress()
     ) {
-      throw new Error("Resolved address is blocked");
+      throw new Error("IPv4-mapped IPv6 destinations are blocked");
+    }
+    addresses = [
+      {
+        address: literal.toString(),
+        family: literal.kind() === "ipv4" ? 4 : 6,
+      },
+    ];
+  } else {
+    if (
+      hostname
+        .split(".")
+        .some(
+          (label) =>
+            label.length === 0 ||
+            label.length > 63 ||
+            !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label),
+        )
+    ) {
+      throw new Error("Malformed hostname");
+    }
+    try {
+      addresses = await resolve(hostname);
+    } catch {
+      throw new Error("Hostname could not be resolved");
     }
   }
-  return url;
+
+  if (
+    addresses.length === 0 ||
+    addresses.some(
+      ({ address, family }) =>
+        !isPermittedPublicAddress(address) ||
+        (family !== 4 && family !== 6) ||
+        ipaddr.parse(address).kind() !== (family === 4 ? "ipv4" : "ipv6"),
+    )
+  ) {
+    throw new Error("Resolved address is blocked");
+  }
+
+  const selected = addresses[0];
+  return {
+    url,
+    destination: {
+      hostname,
+      address: selected.address,
+      family: selected.family,
+    },
+  };
 }
+
+async function readBoundedBody(
+  response: SafeHttpResponse,
+  maxBytes: number,
+): Promise<string | null> {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.byteLength;
+    if (totalBytes > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+const defaultDependencies: SafeFetchDependencies = {
+  resolve: async (hostname) =>
+    lookup(hostname, { all: true, order: "verbatim" }),
+  request: undiciFetch,
+  createAgent: (destination, timeoutMs) =>
+    new Agent({
+      connect: {
+        lookup: createPinnedLookup(
+          destination.hostname,
+          destination.address,
+          destination.family,
+        ),
+        timeout: timeoutMs,
+        maxCachedSessions: 0,
+      },
+      connections: 1,
+      pipelining: 0,
+    }),
+};
 
 export async function safeFetchFeed(
   value: string,
-  options: {
-    timeoutMs?: number;
-    maxBytes?: number;
-  } = {},
+  options: SafeFetchOptions = {},
+): Promise<SafeFetchResult> {
+  return safeFetchFeedWithDependencies(value, options, defaultDependencies);
+}
+
+export async function safeFetchFeedWithDependencies(
+  value: string,
+  options: SafeFetchOptions,
+  dependencies: SafeFetchDependencies,
 ): Promise<SafeFetchResult> {
   const timeoutMs = options.timeoutMs ?? 15_000;
   const maxBytes = options.maxBytes ?? 2_000_000;
-  let url: URL;
+  const maxRedirects = options.maxRedirects ?? 5;
+  const deadline = Date.now() + timeoutMs;
+  let nextUrl = value;
 
-  try {
-    url = await validateUrl(value);
-  } catch (error) {
-    return {
-      ok: false,
-      status: null,
-      errorCode: "INVALID_FEED_URL",
-      message: error instanceof Error ? error.message : "Invalid feed URL",
-    };
-  }
+  for (
+    let redirectCount = 0;
+    redirectCount <= maxRedirects;
+    redirectCount += 1
+  ) {
+    let validated: Awaited<ReturnType<typeof resolveDestination>>;
+    try {
+      validated = await resolveDestination(nextUrl, dependencies.resolve);
+    } catch (error) {
+      return {
+        ok: false,
+        status: null,
+        errorCode:
+          redirectCount === 0 ? "INVALID_FEED_URL" : "INVALID_REDIRECT_URL",
+        message: error instanceof Error ? error.message : "Invalid feed URL",
+      };
+    }
 
-  try {
-    for (let redirectCount = 0; redirectCount <= 5; redirectCount += 1) {
-      const response = await fetch(url, {
+    try {
+      await options.onRequest?.(validated.url, redirectCount);
+    } catch (error) {
+      return {
+        ok: false,
+        status: null,
+        errorCode:
+          error instanceof SafeFetchPolicyError
+            ? error.errorCode
+            : "REQUEST_POLICY_REJECTED",
+        message:
+          error instanceof Error
+            ? error.message
+            : "The request was rejected by policy",
+      };
+    }
+
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      return {
+        ok: false,
+        status: null,
+        errorCode: "FEED_TIMEOUT",
+        message: "Feed request timed out",
+      };
+    }
+
+    const agent = dependencies.createAgent(validated.destination, remainingMs);
+    try {
+      const response = await dependencies.request(validated.url, {
+        dispatcher: agent,
         redirect: "manual",
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(remainingMs),
         headers: {
           accept:
-            "application/rss+xml, application/atom+xml, application/xml, text/xml",
+            "application/rss+xml, application/atom+xml, application/xml, text/xml, text/plain",
           "user-agent": "Iluminar-News-Intelligence/1.0",
         },
       });
 
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const location = response.headers.get("location");
+        await response.body?.cancel();
         if (!location) {
           return {
             ok: false,
@@ -99,11 +329,29 @@ export async function safeFetchFeed(
             message: "Feed redirect had no location",
           };
         }
-        url = await validateUrl(new URL(location, url).toString());
+        if (redirectCount === maxRedirects) {
+          return {
+            ok: false,
+            status: response.status,
+            errorCode: "TOO_MANY_REDIRECTS",
+            message: "Feed exceeded redirect limit",
+          };
+        }
+        try {
+          nextUrl = new URL(location, validated.url).toString();
+        } catch {
+          return {
+            ok: false,
+            status: response.status,
+            errorCode: "INVALID_REDIRECT_URL",
+            message: "Feed redirect location is malformed",
+          };
+        }
         continue;
       }
 
       if (!response.ok) {
+        await response.body?.cancel();
         return {
           ok: false,
           status: response.status,
@@ -118,16 +366,17 @@ export async function safeFetchFeed(
         !/(xml|rss|atom)/i.test(contentType) &&
         !/text\/plain/i.test(contentType)
       ) {
+        await response.body?.cancel();
         return {
           ok: false,
           status: response.status,
           errorCode: "UNSUPPORTED_CONTENT_TYPE",
-          message: "Feed content type is not XML",
+          message: "Feed content type is not XML or plain text",
         };
       }
 
-      const buffer = await response.arrayBuffer();
-      if (buffer.byteLength > maxBytes) {
+      const body = await readBoundedBody(response, maxBytes);
+      if (body === null) {
         return {
           ok: false,
           status: response.status,
@@ -135,26 +384,23 @@ export async function safeFetchFeed(
           message: `Feed exceeds ${maxBytes} bytes`,
         };
       }
+      return { ok: true, status: response.status, body, contentType };
+    } catch (error) {
       return {
-        ok: true,
-        status: response.status,
-        body: new TextDecoder().decode(buffer),
-        contentType,
+        ok: false,
+        status: null,
+        errorCode: "FEED_FETCH_FAILED",
+        message: error instanceof Error ? error.message : "Feed fetch failed",
       };
+    } finally {
+      await agent.close();
     }
-
-    return {
-      ok: false,
-      status: null,
-      errorCode: "TOO_MANY_REDIRECTS",
-      message: "Feed exceeded redirect limit",
-    };
-  } catch (error) {
-    return {
-      ok: false,
-      status: null,
-      errorCode: "FEED_FETCH_FAILED",
-      message: error instanceof Error ? error.message : "Feed fetch failed",
-    };
   }
+
+  return {
+    ok: false,
+    status: null,
+    errorCode: "TOO_MANY_REDIRECTS",
+    message: "Feed exceeded redirect limit",
+  };
 }
