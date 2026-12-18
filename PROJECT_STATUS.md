@@ -240,3 +240,65 @@ No sample threshold, coverage-gap baseline, public assessment, or real publisher
 - The interfaces currently render small in-memory synthetic datasets. Coverage aggregation is a single pass over supplied records with set/map-based uniqueness; production-scale database querying, pagination, and load/performance testing remain outstanding.
 - This milestone is not a production security, legal, accessibility, or methodology certification. Existing authentication and SSRF limitations recorded in Milestone 3 remain open.
 - Milestone 5 should establish reviewed methods and source sets, expose persisted analytical read APIs, implement authenticated human-review/correction interfaces, improve migration constraint naming, add database-backed analytical tests, and conduct security, legal, methodology, and accessibility reviews before real-world publication.
+
+# Milestone 5 Completion — Philippine Source Directory
+
+## Dataset audit and import
+
+- Preserved `data/source-directory/Philippine News Sources Directory - Directory.csv` unchanged. SHA-256: `28d2c31400c890252a048f4134fbd2fd0b5cbd432b85ecaa0d69521f3abc9a23`.
+- The CSV has 78 data rows: 76 named records and 2 blank rows. No duplicate names, website URLs, or feed URLs were found. The parser rejected 0 records.
+- Missing values among the 76 records: website 4; candidate feed URL 54; social-presence notes 50; notes 73. Name, type, coverage/focus, feed-status claim, and verification note were populated on all named records.
+- First import: 76 inserted, 0 updated, 0 skipped, 0 rejected; 22 candidate endpoints linked and 0 endpoint conflicts. Re-run: 0 inserted, 0 updated, 76 skipped, 0 rejected.
+- 72 records have a website and 22 have a candidate feed URL. Sources without a feed remain registered.
+- All imported endpoints remain inactive, unvalidated, and not terms-reviewed. CSV feed-status claims and verification notes are preserved as supplied.
+- The database import and feed-verification runs were invoked locally with a null user actor because the local database has no provisioned administrator. Audit events identify `local_operator`; the authenticated API paths remain permission-protected.
+
+### Directory distribution
+
+The CSV source-type counts are: Regional 15; Official data agency 9; Broadsheet 7; Broadcast 5; Tabloid (Filipino) 3; Government wire 3; Radio 3; Alternative media 3; Broadsheet (business) 2; Radio (regional network) 2; Investigative / fact-check 2; Diaspora 2; International coverage 2; and one record each for Broadcast (state TV), Broadcast (state radio), Digital business news, Digital politics, Digital news (TV5/Philstar), Broadcast (cable), Digital-native / investigative, Investigative, Digital-native / fact-check, Fact-check consortium, Regional / digital-native, Media watchdog, Media group, Alternative media network, Regional / alternative, Aggregator / general, and Digital.
+
+Type-derived roles are stored as unreviewed suggestions. There are 88 overlapping suggestions: regional/local publisher 19; news publisher 18; broadcast newsroom 9; official data/public-information agency 9; radio newsroom 6; alternative/grassroots media 5; investigative organization 4; fact-checking organization 4; government communications agency 3; state broadcaster 3; diaspora publication 2; other/unclassified 2; media watchdog 1; news aggregator 1; international news organization 2. These suggestions do not assign editorial orientation, rigor, ownership, affiliation, or credibility.
+
+## Feed verification
+
+All 22 candidate feeds were checked sequentially by the application. Each request checked `robots.txt` first, used the existing bounded SSRF-safe HTTP fetcher and persistent per-endpoint rate window, and recorded a verification attempt. No feed was fetched where robots policy disallowed it or could not be safely evaluated. No source was activated and no articles were ingested.
+
+- Live RSS/Atom verified: 12.
+- Blocked: 2 — Eagle News returned HTTP 403; the Philippine Information Agency robots request returned HTTP 403, so the feed request was not made.
+- Robots disallowed: 3 — Journal Online (`/feed/`), Philippine Daily Inquirer (`/`), and Punto! Central Luzon (`/`).
+- Temporarily unavailable: 3 — Northern Dispatch returned HTTP 429; SubicBayNews and Sunday Punch robots policies could not be safely evaluated, so their feed requests were not made.
+- Invalid feed: 1 — Philnews.ph returned HTTP 200 but the response was not well-formed XML.
+- Not found: 1 — Tempo returned HTTP 404.
+- No application verification attempts were recorded for the 54 sources without candidate feed URLs. The nine CSV entries claiming a prior live test were not treated as application verification.
+
+## Database, policy, and interface changes
+
+- Added migrations `drizzle/0006_careful_arclight.sql` and `drizzle/0007_zippy_sabra.sql`. A clean disposable PostgreSQL database migrated through all migrations and contains 40 public tables; the local development database was also migrated.
+- Added source-directory import-run and row provenance, overlapping source-role suggestions, evidence-backed role-review history, explicit feed-verification state and history, and a distinct content-role field.
+- Source imports are transactional and idempotent. Re-imports update only the imported directory snapshot; they do not overwrite entity metadata, endpoint policy/activation, or human-reviewed role assignments.
+- Added `GET /api/source-directory`, source record and verification-history reads, administrator/editor-protected import and feed verification, and reviewer/editor-protected evidence-backed role decisions. All mutations retain audit history.
+- Added `/sources` and `/sources/[entryId]` interfaces with search, role/feed-state filtering, pagination, safe website/feed links, unverified-claim labels, application verification history, verified geography/language fields, and authorized verification/ingestion controls.
+- Independent newsroom coverage now requires a reviewed eligible newsroom role and journalism/reporting content. Government communications, official-information, state-broadcaster, aggregator, and primary-information/republished items are excluded and disclosed as exclusions. Synthetic fixtures have an explicit fixture-only role state.
+- Updated the OpenAPI contract, data-model and methodology documentation, README, and Playwright artifact ignores.
+
+## Verification
+
+- `corepack pnpm format:check` passed.
+- `corepack pnpm typecheck` passed.
+- `corepack pnpm lint` passed.
+- `corepack pnpm test` passed: 44 tests; one PostgreSQL integration test is skipped unless `TEST_DATABASE_URL` is set.
+- The source-import PostgreSQL integration test passed against the clean migrated database, covering idempotence, feedless records, preservation of reviewed entity/endpoint/role information, and audit records.
+- `corepack pnpm test:e2e` passed: 6 Chromium tests, including source-registry navigation and unauthenticated mutation rejection.
+- `corepack pnpm build` passed with the source-directory and role-review routes.
+- Local source-directory API smoke check returned all 76 imported records.
+- The source CSV checksum was rechecked after import and matched its original hash.
+
+## Limitations and remaining decisions
+
+- All imported source roles remain suggestions until a human reviewer records evidence and a rationale. No editorial orientations, editorial-practice profiles, ownership claims, or article truth assessments were imported or inferred.
+- Language and geography remain unrecorded unless separately verified; CSV coverage/focus notes are not treated as verified geographic metadata.
+- The source directory is not exhaustive. A feed verified once may later change, fail, or become restricted; verification is not a terms review or permission to ingest.
+- The local database has no initial administrator account. Administrator bootstrap/account-lifecycle policy remains unresolved, so protected import and review controls cannot be used until an administrator is provisioned.
+- The existing SSRF fetcher validates DNS results before requests but does not pin the resolved address for the connection; DNS-rebinding and network-egress review remain necessary. The robots parser implements basic allow/disallow matching, not every robots.txt extension or pattern rule.
+- The running local Compose PostgreSQL service was observed listening on all host interfaces with development credentials. It was not restarted or reconfigured during this milestone; restrict its bind address and replace development credentials before use on an untrusted network.
+- Persisted directory/source operations are implemented, but published real-world editorial analysis remains subject to source-by-source evidence review and separate security, legal, accessibility, and methodology review. No production-readiness claim is made.
