@@ -55,6 +55,14 @@ export const ingestionRunStatusEnum = pgEnum("ingestion_run_status", [
   "failed",
 ]);
 
+export const ingestionJobStatusEnum = pgEnum("ingestion_job_status", [
+  "pending",
+  "claimed",
+  "running",
+  "succeeded",
+  "failed",
+]);
+
 export const evidenceRelationEnum = pgEnum("evidence_relation", [
   "supports",
   "contradicts",
@@ -285,6 +293,42 @@ export const sourceEndpoints = pgTable(
   ],
 );
 
+export const ingestionJobs = pgTable(
+  "ingestion_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    endpointId: uuid("endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    idempotencyKey: varchar("idempotency_key", { length: 200 }).notNull(),
+    status: ingestionJobStatusEnum("status").notNull().default("pending"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    availableAt: timestamp("available_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(3),
+    claimTokenHash: varchar("claim_token_hash", { length: 64 }),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    lastErrorCode: varchar("last_error_code", { length: 100 }),
+    lastErrorMessage: text("last_error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("ingestion_jobs_idempotency_key_idx").on(table.idempotencyKey),
+    index("ingestion_jobs_due_idx").on(table.status, table.availableAt),
+    index("ingestion_jobs_endpoint_idx").on(table.endpointId, table.status),
+    index("ingestion_jobs_lease_idx").on(table.leaseExpiresAt),
+  ],
+);
+
 export const entityRelationships = pgTable(
   "entity_relationships",
   {
@@ -475,6 +519,9 @@ export const ingestionRuns = pgTable(
   "ingestion_runs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    jobId: uuid("job_id").references(() => ingestionJobs.id, {
+      onDelete: "set null",
+    }),
     endpointId: uuid("endpoint_id")
       .notNull()
       .references(() => sourceEndpoints.id),
@@ -496,6 +543,7 @@ export const ingestionRuns = pgTable(
   (table) => [
     index("ingestion_runs_endpoint_idx").on(table.endpointId),
     index("ingestion_runs_started_idx").on(table.startedAt),
+    index("ingestion_runs_job_idx").on(table.jobId),
   ],
 );
 
@@ -933,6 +981,21 @@ export const ingestionRateWindows = pgTable(
   (table) => [
     uniqueIndex("ingestion_rate_windows_pk").on(
       table.endpointId,
+      table.windowStart,
+    ),
+  ],
+);
+
+export const ingestionRateLimitWindows = pgTable(
+  "ingestion_rate_limit_windows",
+  {
+    bucketKey: varchar("bucket_key", { length: 200 }).notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+    requestCount: integer("request_count").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("ingestion_rate_limit_windows_pk").on(
+      table.bucketKey,
       table.windowStart,
     ),
   ],
