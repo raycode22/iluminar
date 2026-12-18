@@ -30,6 +30,7 @@ Iluminar is designed as an analytical research platform, not a replacement for o
 ## Core capabilities
 
 - **Story Intelligence** — Discover story clusters, timelines, source coverage, and updates
+- **Source Registry** — Browse a Philippine source directory while distinguishing supplied notes, suggested roles, and application-verified feed status
 - **Media Landscape** — Explore source entities, formats, facets, ownership context, and methodology
 - **Coverage Comparison** — Examine source diversity, coverage share, and observed coverage gaps
 - **Framing Matrix** — Compare headlines, emphasis, quoted voices, context, and publication timing
@@ -40,7 +41,7 @@ The platform intentionally distinguishes unclassified, mixed, insufficient-evide
 
 ## Availability
 
-Iluminar is under active development. Initial versions use synthetic demonstration data and must not be interpreted as:
+Iluminar is under active development. Analytical demonstrations use fictional data. The source directory is a non-exhaustive research inventory; its supplied descriptions and feed-status claims are not independent verification. Neither should be interpreted as:
 
 - A complete map of Philippine media
 - A definitive source classification
