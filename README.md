@@ -70,3 +70,27 @@ Published assessments must retain scope, effective dates, source evidence, confi
 ## Current status
 
 The application includes initial interfaces for story comparison, media landscape, framing, coverage, ownership, and claim evidence, alongside source and ingestion operations. Analytical demonstrations use fictional data. No real publisher classifications, ownership findings, claim verdicts, or coverage-gap alerts are presented as established facts. No production deployment is configured.
+
+## Local development and operations
+
+Use Node.js 22 and pnpm. Copy `.env.example` to the ignored `.env`, generate a unique local database password (for example, `openssl rand -hex 32`), and set it as `POSTGRES_PASSWORD` and in `DATABASE_URL`. Keep `.env` readable only by your user (`chmod 600 .env`) and never reuse a production credential. The Compose service publishes PostgreSQL only on `127.0.0.1`, requires SCRAM authentication for TCP connections, and keeps its data in the named `iluminar-postgres` volume.
+
+Start the local database and apply migrations with:
+
+```sh
+corepack pnpm install
+docker compose up -d postgres
+corepack pnpm db:migrate
+```
+
+Set `TEST_DATABASE_URL` to a separate disposable PostgreSQL database when running database integration tests. Never point destructive test setup at a database containing data you need.
+
+The first administrator is provisioned only from an interactive local terminal:
+
+```sh
+corepack pnpm admin:bootstrap
+```
+
+The command prompts for an email, display name, and a password of at least 12 characters; password input is hidden. Bootstrap fails if an administrator already exists. Recover an existing administrator with `corepack pnpm admin:reset-password`; this also revokes all of that account’s active sessions. Both operations write audit events and require direct access to the configured database. There is no public initial-registration endpoint.
+
+Ingestion jobs are persisted and can be safely claimed through the authorized `POST /api/ingestion/due` contract. The repository does not configure an autonomous scheduler or worker. Endpoints remain inactive unless separately reviewed and activated; do not start broad or live ingestion without explicit source-policy review.
