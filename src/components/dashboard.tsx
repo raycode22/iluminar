@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { calculateObservedCoverage } from "@/domain/coverage";
 import {
   getSyntheticCoverageRecords,
@@ -44,7 +45,24 @@ const buckets = [
 export function Dashboard() {
   return (
     <div className="dashboard">
-      <section className="notice" role="note">
+      <section className="dashboard-brand card bg-base-100">
+        <Image
+          src="/iluminar-brand.png"
+          alt="Iluminar logo"
+          width={512}
+          height={512}
+        />
+        <div className="dashboard-brand-copy">
+          <p className="eyebrow">Philippine news intelligence</p>
+          <h2>See Philippine news in context.</h2>
+          <p>
+            Compare how stories are covered across sources, framing, and
+            evidence.
+          </p>
+        </div>
+      </section>
+
+      <section className="notice alert alert-info" role="note">
         <strong>Demonstration data</strong>
         <span>
           These are synthetic examples. No real publisher classifications,
@@ -52,26 +70,29 @@ export function Dashboard() {
         </span>
       </section>
 
-      <section className="metrics" aria-label="Dashboard summary">
-        <article className="metric-card">
-          <p>Monitored stories</p>
-          <strong>{syntheticStories.length}</strong>
-          <span>Fictional story fixtures</span>
+      <section
+        className="stats stats-vertical lg:stats-horizontal metrics"
+        aria-label="Dashboard summary"
+      >
+        <article className="stat metric-card">
+          <div className="stat-title">Monitored stories</div>
+          <div className="stat-value">{syntheticStories.length}</div>
+          <div className="stat-desc">Fictional story fixtures</div>
         </article>
-        <article className="metric-card">
-          <p>Observed items</p>
-          <strong>{eligibleArticles.length}</strong>
-          <span>Eligible synthetic item records</span>
+        <article className="stat metric-card">
+          <div className="stat-title">Observed items</div>
+          <div className="stat-value">{eligibleArticles.length}</div>
+          <div className="stat-desc">Eligible synthetic item records</div>
         </article>
-        <article className="metric-card">
-          <p>Unique sources</p>
-          <strong>{uniqueSourceCount}</strong>
-          <span>Synthetic source endpoints</span>
+        <article className="stat metric-card">
+          <div className="stat-title">Unique sources</div>
+          <div className="stat-value">{uniqueSourceCount}</div>
+          <div className="stat-desc">Synthetic source endpoints</div>
         </article>
       </section>
 
       <section className="dashboard-grid">
-        <article className="panel">
+        <article className="panel card bg-base-100">
           <div className="panel-heading">
             <div>
               <p className="eyebrow">Story intelligence</p>
@@ -107,7 +128,7 @@ export function Dashboard() {
           </p>
         </article>
 
-        <article className="panel">
+        <article className="panel card bg-base-100">
           <div className="panel-heading">
             <div>
               <p className="eyebrow">Coverage share</p>
