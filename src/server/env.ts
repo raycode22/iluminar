@@ -4,7 +4,10 @@ const environmentSchema = z.object({
   DATABASE_URL: z
     .string()
     .url()
-    .default("postgres://iluminar:iluminar@localhost:5432/iluminar"),
+    .refine(
+      (value) => ["postgres:", "postgresql:"].includes(new URL(value).protocol),
+      "DATABASE_URL must use PostgreSQL",
+    ),
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
