@@ -1,9 +1,12 @@
 import { z } from "zod";
 
 export const ingestionScheduleContractSchema = z.object({
+  jobId: z.string().uuid(),
   sourceEndpointId: z.string().uuid(),
   runAt: z.string().datetime(),
   idempotencyKey: z.string().min(1).max(200),
+  leaseToken: z.string().min(32).max(128),
+  leaseExpiresAt: z.string().datetime(),
   retryPolicy: z.object({
     attempts: z.number().int().min(1).max(10),
     baseDelaySeconds: z.number().int().min(1).max(3600),
@@ -15,17 +18,23 @@ export type IngestionScheduleContract = z.infer<
 >;
 
 export function createIngestionScheduleContract(
+  jobId: string,
   sourceEndpointId: string,
-  now: Date,
-  pollIntervalSeconds: number,
+  scheduledAt: Date,
+  idempotencyKey: string,
+  leaseToken: string,
+  leaseExpiresAt: Date,
+  attempts: number,
 ): IngestionScheduleContract {
-  const runAt = new Date(now.getTime() + pollIntervalSeconds * 1000);
   return ingestionScheduleContractSchema.parse({
+    jobId,
     sourceEndpointId,
-    runAt: runAt.toISOString(),
-    idempotencyKey: `source:${sourceEndpointId}:${runAt.toISOString()}`,
+    runAt: scheduledAt.toISOString(),
+    idempotencyKey,
+    leaseToken,
+    leaseExpiresAt: leaseExpiresAt.toISOString(),
     retryPolicy: {
-      attempts: 3,
+      attempts,
       baseDelaySeconds: 30,
     },
   });
