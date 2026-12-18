@@ -73,6 +73,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
         <label>
           Search publishers and facets
           <input
+            className="input input-bordered"
             type="search"
             value={query}
             onChange={(event) =>
@@ -84,6 +85,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
         <label>
           Geography
           <select
+            className="select select-bordered"
             value={geography}
             onChange={(event) =>
               updateFilter(() => setGeography(event.target.value))
@@ -100,6 +102,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
         <label>
           Language
           <select
+            className="select select-bordered"
             value={language}
             onChange={(event) =>
               updateFilter(() => setLanguage(event.target.value))
@@ -116,6 +119,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
         <label>
           Orientation state
           <select
+            className="select select-bordered"
             value={orientation}
             onChange={(event) =>
               updateFilter(() => setOrientation(event.target.value))
@@ -137,7 +141,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
         aria-label="Source directory"
         tabIndex={0}
       >
-        <table className="data-table">
+        <table className="table table-zebra data-table">
           <caption className="sr-only">
             Synthetic source profiles with separate facets and orientation
             states
@@ -219,6 +223,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
           <label>
             Rows
             <select
+              className="select select-bordered"
               value={pageSize}
               onChange={(event) => {
                 setPageSize(Number(event.target.value));
@@ -231,6 +236,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
             </select>
           </label>
           <button
+            className="btn btn-outline btn-sm"
             type="button"
             onClick={() => setPage((value) => Math.max(1, value - 1))}
             disabled={currentPage <= 1}
@@ -241,6 +247,7 @@ export function SourceDirectory({ sources }: { sources: SourceProfile[] }) {
             Page {currentPage} of {pageCount}
           </span>
           <button
+            className="btn btn-outline btn-sm"
             type="button"
             onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
             disabled={currentPage >= pageCount}
