@@ -113,3 +113,8 @@ technically verified, authorized, and actively collecting are separate states.
 The operator workflow is at `/operations/onboarding`; correspondence records are
 private, RBAC-protected, and never returned by the public source-directory API.
 The application does not contact publishers or send requests on your behalf.
+
+External news API providers (NewsAPI.org, FreeNewsAPI.io, NewsData.io) are optional
+adapters feeding the same article pipeline as RSS/Atom. Their credentials come only
+from the local environment; the provider capability matrix and free-tier limits are
+documented in [Provider ingestion](docs/PROVIDER-INGESTION.md).
