@@ -6,6 +6,7 @@ import {
   gte,
   ilike,
   inArray,
+  isNull,
   lte,
   or,
   sql,
@@ -30,6 +31,7 @@ export type ArticleListQuery = {
   publishedFrom?: string;
   publishedTo?: string;
   includeUndated?: boolean;
+  relevance?: "confirmed" | "probable" | "uncertain" | "not_relevant";
 };
 
 export async function listRealArticles(query: ArticleListQuery) {
@@ -46,6 +48,9 @@ export async function listRealArticles(query: ArticleListQuery) {
   }
   if (query.endpointId) {
     filters.push(eq(contentItems.endpointId, query.endpointId));
+  }
+  if (query.relevance) {
+    filters.push(eq(contentItems.relevanceClassification, query.relevance));
   }
   if (query.publishedFrom) {
     filters.push(gte(contentItems.publishedAt, new Date(query.publishedFrom)));
@@ -79,6 +84,9 @@ export async function listRealArticles(query: ArticleListQuery) {
         fingerprint: contentItems.fingerprint,
         ingestionRunId: contentItems.ingestionRunId,
         provenance: contentItems.provenance,
+        relevanceClassification: contentItems.relevanceClassification,
+        relevanceConfidence: contentItems.relevanceConfidence,
+        relevanceClassifierVersion: contentItems.relevanceClassifierVersion,
         publisherId: entities.id,
         publisherName: entities.canonicalName,
         endpointId: sourceEndpoints.id,
@@ -203,7 +211,13 @@ export async function listRealStories() {
     )
     .leftJoin(
       contentItems,
-      eq(storyClusterItems.contentItemId, contentItems.id),
+      and(
+        eq(storyClusterItems.contentItemId, contentItems.id),
+        or(
+          isNull(contentItems.relevanceClassification),
+          eq(contentItems.relevanceClassification, "confirmed"),
+        ),
+      ),
     )
     .groupBy(storyClusters.id)
     .orderBy(desc(storyClusters.updatedAt))
