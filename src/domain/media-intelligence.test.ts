@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import {
   editorialOrientationCategories,
   orientationBucketMap,
+} from "@/domain/media-intelligence";
+import {
   syntheticArticles,
   syntheticClaim,
   syntheticFramingObservations,
   syntheticOwnershipIllustration,
   syntheticSources,
   syntheticStories,
-} from "@/domain/media-intelligence";
-import { getSyntheticArticles } from "@/domain/demo-data";
+} from "@/fixtures/synthetic-media";
+import { getSyntheticArticles } from "@/fixtures/synthetic-demo-data";
 
 describe("media intelligence fixtures", () => {
   it("preserves the five umbrellas and separate mixed/unclassified states", () => {
