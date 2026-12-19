@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ProviderArticle, ProviderKey } from "@/modules/providers/types";
+import { canonicalizeArticleUrl } from "@/modules/ingestion/url";
 
 const field = (value: unknown): string | undefined => {
   if (typeof value === "string") return value.trim() || undefined;
@@ -76,8 +77,16 @@ export function normalizeProviderArticle(input: {
   category?: unknown;
   raw: unknown;
 }): ProviderArticle | null {
-  const url = field(input.url);
-  if (!url) return null;
+  const rawUrl = field(input.url);
+  if (!rawUrl) return null;
+  // Provider URLs differ only by tracking parameters for the same article.
+  // Canonicalize before persistence so one article yields one record.
+  let url: string;
+  try {
+    url = canonicalizeArticleUrl(rawUrl);
+  } catch {
+    return null;
+  }
   const parsed = providerArticleSchema.safeParse({
     providerKey: input.providerKey,
     providerArticleId:
