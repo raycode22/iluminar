@@ -31,6 +31,13 @@ runOperatorCommand("Source approval", async () => {
     "unresolved-questions": {},
     "evidence-notes": {},
     "activation-reason": { required: true },
+    "metadata-field": { repeatable: true },
+    retention: {},
+    attribution: {},
+    excerpt: {},
+    commercial: {},
+    "review-due": {},
+    expires: {},
   });
   const endpointId = endpointIdSchema.parse(required(args, "endpoint-id"));
   const termsUrl = httpsUrlSchema.parse(required(args, "terms-url"));
@@ -75,6 +82,20 @@ runOperatorCommand("Source approval", async () => {
       unresolvedQuestions: optional(args, "unresolved-questions"),
       evidenceNotes: optional(args, "evidence-notes"),
       activationReason: required(args, "activation-reason"),
+      approvedMetadataFields:
+        repeated(args, "metadata-field").length > 0
+          ? repeated(args, "metadata-field")
+          : undefined,
+      retentionRestriction: optional(args, "retention"),
+      attributionRequirement: optional(args, "attribution"),
+      excerptRestriction: optional(args, "excerpt"),
+      commercialUseRestriction: optional(args, "commercial"),
+      reviewDueAt: optional(args, "review-due")
+        ? new Date(required(args, "review-due"))
+        : undefined,
+      expiresAt: optional(args, "expires")
+        ? new Date(required(args, "expires"))
+        : undefined,
     });
     if (result.kind !== "approved") {
       throw new Error(result.message);
