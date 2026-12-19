@@ -237,20 +237,32 @@ integrationDescribe("real article persistence and story formation", () => {
         }),
       );
       expect(grouped).toMatchObject({ created: 1, assignedAutomatically: 1 });
+      const createdContentIds = (
+        await testDb
+          .select({ id: contentItems.id })
+          .from(contentItems)
+          .where(inArray(contentItems.endpointId, createdEndpointIds))
+      ).map((row) => row.id);
       const memberships = await testDb
         .select()
         .from(storyClusterItems)
         .innerJoin(
           storyClusters,
           eq(storyClusterItems.storyClusterId, storyClusters.id),
-        );
+        )
+        .where(inArray(storyClusterItems.contentItemId, createdContentIds));
       expect(memberships.length).toBeGreaterThanOrEqual(2);
       expect(
         new Set(memberships.map((membership) => membership.story_clusters.id))
           .size,
       ).toBe(1);
 
-      const decisions = await testDb.select().from(ingestionDuplicateDecisions);
+      const decisions = await testDb
+        .select()
+        .from(ingestionDuplicateDecisions)
+        .where(
+          inArray(ingestionDuplicateDecisions.endpointId, createdEndpointIds),
+        );
       expect(decisions.map((decision) => decision.decision)).toEqual(
         expect.arrayContaining([
           "separate_reporting",
