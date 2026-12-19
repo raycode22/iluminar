@@ -53,10 +53,6 @@ function item(overrides: Partial<RssItem> = {}): RssItem {
 }
 
 integrationDescribe("real article persistence and story formation", () => {
-  afterAll(async () => {
-    await client?.end();
-  });
-
   it("persists, deduplicates, versions updates, defers near duplicates, and groups stories", async () => {
     if (!testDb) throw new Error("TEST_DATABASE_URL is required");
     const testId = randomUUID();
@@ -492,4 +488,147 @@ integrationDescribe("real article persistence and story formation", () => {
       await testDb.delete(entities).where(eq(entities.id, entity.id));
     }
   });
+});
+
+integrationDescribe("cross-channel article identity", () => {
+  it("keeps one canonical record when two channels return the same article", async () => {
+    if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    const testId = randomUUID();
+    const entityIds: string[] = [];
+    const endpointIds: string[] = [];
+    const createEndpoint = async (suffix: string) => {
+      const [entity] = await testDb
+        .insert(entities)
+        .values({
+          entityType: "publisher",
+          canonicalName: `Cross Channel ${suffix} ${testId}`,
+        })
+        .returning({ id: entities.id });
+      entityIds.push(entity.id);
+      const [endpoint] = await testDb
+        .insert(sourceEndpoints)
+        .values({
+          ownerEntityId: entity.id,
+          platform: "web",
+          endpointType: "rss_atom",
+          url: `https://cross-${suffix}-${testId}.example/feed.xml`,
+        })
+        .returning({ id: sourceEndpoints.id });
+      endpointIds.push(endpoint.id);
+      return endpoint.id;
+    };
+    const firstEndpoint = await createEndpoint("a");
+    const secondEndpoint = await createEndpoint("b");
+    const sharedUrl = `https://shared-${testId}.example/article`;
+    const ingest = async (endpointId: string, title: string) => {
+      const [run] = await testDb
+        .insert(ingestionRuns)
+        .values({ endpointId, extractionVersion: "rss-atom-v2" })
+        .returning({ id: ingestionRuns.id });
+      return testDb.transaction((transaction) =>
+        persistFeedItems(transaction, {
+          endpointId,
+          ingestionRunId: run.id,
+          feedUrl: "https://cross.example/feed.xml",
+          items: [
+            {
+              title,
+              link: sharedUrl,
+              guid: `shared-${testId}`,
+              publishedAt: "2026-04-03T08:00:00.000Z",
+            },
+          ],
+          rejectedEntries: 0,
+          collectedAt: new Date("2026-04-03T09:00:00.000Z"),
+          extractionVersion: "rss-atom-v2",
+          policyReviewId: null,
+          approvedMetadataFields,
+          actorLabel: "integration-test",
+          actorUserId: null,
+        }),
+      );
+    };
+
+    try {
+      expect(
+        await ingest(firstEndpoint, "Original ferry report"),
+      ).toMatchObject({
+        created: 1,
+      });
+      expect(
+        await ingest(secondEndpoint, "Syndicated ferry report headline"),
+      ).toMatchObject({ created: 0 });
+
+      const records = await testDb
+        .select()
+        .from(contentItems)
+        .where(eq(contentItems.canonicalUrl, sharedUrl));
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        endpointId: firstEndpoint,
+        title: "Original ferry report",
+      });
+
+      const decisions = await testDb
+        .select()
+        .from(ingestionDuplicateDecisions)
+        .where(eq(ingestionDuplicateDecisions.endpointId, secondEndpoint));
+      expect(decisions).toHaveLength(1);
+      expect(decisions[0]).toMatchObject({
+        decision: "same_canonical_article",
+        contentItemId: records[0].id,
+      });
+      expect(decisions[0].rationale).toContain("another ingestion channel");
+    } finally {
+      for (const endpointId of endpointIds) {
+        await testDb
+          .delete(ingestionDuplicateDecisions)
+          .where(eq(ingestionDuplicateDecisions.endpointId, endpointId));
+        await testDb
+          .delete(ingestionRuns)
+          .where(eq(ingestionRuns.endpointId, endpointId));
+      }
+      const itemIds = (
+        await testDb
+          .select({ id: contentItems.id })
+          .from(contentItems)
+          .where(inArray(contentItems.endpointId, endpointIds))
+      ).map((row) => row.id);
+      if (itemIds.length) {
+        const storyIds = [
+          ...new Set(
+            (
+              await testDb
+                .select({ id: storyClusterItems.storyClusterId })
+                .from(storyClusterItems)
+                .where(inArray(storyClusterItems.contentItemId, itemIds))
+            ).map((row) => row.id),
+          ),
+        ];
+        await testDb
+          .delete(storyClusterItems)
+          .where(inArray(storyClusterItems.contentItemId, itemIds));
+        for (const storyId of storyIds) {
+          await testDb
+            .delete(storyClusters)
+            .where(eq(storyClusters.id, storyId));
+        }
+        await testDb
+          .delete(contentItems)
+          .where(inArray(contentItems.id, itemIds));
+      }
+      for (const endpointId of endpointIds) {
+        await testDb
+          .delete(sourceEndpoints)
+          .where(eq(sourceEndpoints.id, endpointId));
+      }
+      for (const entityId of entityIds) {
+        await testDb.delete(entities).where(eq(entities.id, entityId));
+      }
+    }
+  });
+});
+
+afterAll(async () => {
+  await client?.end();
 });
