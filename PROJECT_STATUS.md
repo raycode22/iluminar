@@ -561,3 +561,86 @@ All 22 candidate feeds were checked sequentially by the application. Each reques
 - No ownership relationships are documented, so independence equals the number of observed publisher groups.
 - Multi-publisher live story comparison still requires overlapping coverage from the two authorized publishers, which the current feed sample does not guarantee.
 - Language metadata remains feed-supplied; no classifier or translation was added.
+
+# Multi-Provider News Ingestion
+
+## Existing architecture preserved
+
+RSS/Atom remains first-class. Feed discovery, source registry, verification, scheduling contracts, robots enforcement, SSRF protections, rate limits, provenance, normalization, deduplication, story grouping, and audit history were not replaced. API providers are separate adapters feeding the same article pipeline.
+
+## Adapters implemented
+
+- **NewsAPI.org** (`/v2/everything`): curated `domains`, date window, page pagination, `x-api-key` header, no assumption of Filipino-language support.
+- **FreeNewsAPI.io** (`/v1/news`): `country=ph`, `country`, `language`, `topic`, `publisher`, `author`, date, `in_title`, provider cursor; removed `q`, `in_subtitle`, and `in_body` parameters are not sent.
+- **NewsData.io** (`/api/2/news`): `country=ph`, category, language, date filters, cursor pagination, `X-ACCESS-KEY` header rather than a URL key, 10-article free-tier page size.
+
+Every adapter is documented and tested with deterministic mocked responses. **No live provider request was made**, because no replacement credentials are configured locally.
+
+## Provider documentation and free-tier restrictions
+
+The capability matrix is in `docs/PROVIDER-INGESTION.md`. Implemented restrictions include NewsAPI.org development-only production eligibility, the 24-hour delay note, NewsData.io credit/rate/page limits, and quota-header respect for all providers. Enablement and environment eligibility are stored in `ingestion_providers` and managed with `operator:configure-provider`; all three providers are currently **disabled** and **development-only**.
+
+## Philippines-only filtering
+
+`philippines-relevance.ts` (`ph-relevance-v1`) classifies `confirmed`, `probable`, `uncertain`, or `not_relevant` from versioned evidence signals: `.ph` domains, named Philippine institutions and places, Philippines/Filipino wording, peso currency, and Philippine languages. Provider country filters are weak evidence only. A publisher domain alone is at most probable, and single mentions cannot confirm. Only confirmed records enter definitive Philippine-only analytics; probable and uncertain records are retained for review, while not-relevant results are quarantined as provenance without creating articles. Classification, evidence, confidence, version, and timestamp are stored.
+
+## Rotation, circuits, and quota
+
+- Rotation on 429, quota exhaustion, explicit rate limits, outages, timeouts, and open circuits.
+- Fatal handling (no rotation) for authentication failures, malformed requests, unsupported parameters, and invalid responses.
+- Circuit breaker with failure threshold, cooldown, half-open recovery, exponential backoff with jitter, and a cap.
+- Quota snapshots track daily/monthly usage, credits, remaining quota, limit, reset time, rate-limit state, and redacted quota headers.
+- A 10% quota reserve is retained. No extra accounts or keys are used.
+
+## Database changes
+
+Migration `drizzle/0012_typical_killraven.sql` adds provider configuration, provider collection runs (extending existing ingestion runs), quota snapshots, collection state/cursors, provider article provenance, and relevance fields on content items. No existing ingestion tables were duplicated.
+
+## Dashboard
+
+`/operations/providers` and `GET /api/providers` (authorized) show provider health, enabled state, eligibility, credential-configured status without values, last success/failure, quota, credits, remaining/reset, discovered/accepted/rejected/duplicates, relevance outcomes, circuit state, and a separate RSS/Atom section.
+
+## Security
+
+API keys are read only from `NEWSAPIORG_KEY`, `FREENEWSAPIIO_KEY`, and `NEWSDATAIO_KEY` in the ignored local environment. No key value was read, logged, returned, or committed. The local `data/API-keys.txt` file was found but **not used**, and it is now Git-ignored. Credentials shared previously must be rotated with each provider. Provider hosts are allowlisted, HTTPS-only, redirect-refusing, timeout-bound, and response-size-limited.
+
+## Verification
+
+- `corepack pnpm format:check` passed.
+- `corepack pnpm typecheck` passed.
+- `corepack pnpm lint` passed.
+- `corepack pnpm test` passed: 27 files, 114 tests, including a provider collection PostgreSQL integration suite against a fresh migrated database.
+- `corepack pnpm test:e2e` passed: 15 Chromium tests.
+- `corepack pnpm build` passed with `/api/providers` and `/operations/providers`.
+- Fresh disposable migration through `0012_typical_killraven.sql` passed; the local database was also migrated.
+
+## Remaining limitations and manual setup
+
+- **Awaiting replacement API credentials.** Rotate the credentials with each provider, add them to `.env`, then enable providers with `operator:configure-provider`.
+- NewsAPI.org requires curated publisher domains and is development-only on the Developer plan.
+- No live provider ingestion was verified; only mocked adapter and local pipeline behavior was tested.
+- FreeNewsAPI.io and NewsData.io response shapes are parsed defensively from documented fields; confirm against live responses once credentials exist.
+- No autonomous scheduler is configured; collection is manual through `operator:collect-provider`.
+- Probable/uncertain Philippine relevance requires human review; there is no review UI for these records yet.
+
+## Live provider results (2026-12-19)
+
+- **NewsData.io:** one live run succeeded: 10 articles discovered, 8 persisted, 2 quarantined as not Philippine-relevant; relevance was 1 confirmed, 7 probable, 2 not relevant. A first attempt returned HTTP 422 because the `/2/news` endpoint does not support the `domain` parameter; the adapter was corrected rather than rotating providers.
+- **FreeNewsAPI.io:** live requests succeeded, but the `/v1/news` response supplied only `uuid`, `publisher`, `title`, and `published_at`, with **no article URL**. Ten entries were recorded as rejected provenance (`rejected_missing_url`); no article was fabricated or stored without a link. Its `meta.next_cursor` is now persisted.
+- **NewsAPI.org:** live requests succeeded. The authorized domains had no indexed items, while broader Philippine domains did; with operator authorization a wider run over a 48-hour delayed window discovered 3 articles and persisted 1 (uncertain Philippine relevance), rejecting 2 as not Philippine-relevant. `q=Philippines` returned 2,007 results, confirming the key works.
+- Provider-returned articles are separate from publisher-authorized collection. API access does not grant permission to scrape or republish publisher content, and only confirmed Philippine relevance enters definitive analytics.
+- Live credentials were supplied by the operator and written only to the ignored local `.env` (mode `0600`). They were never printed, logged, returned, or committed. They remain compromised and should be rotated.
+
+## FreeNewsAPI detail resolution (2026-12-19)
+
+- Browser review of the official FreeNewsAPI documentation confirmed a `/details?uuid=...` endpoint returning `original_url`, publisher, author, topics, languages, publication time, incipit, thumbnail, and full `body`.
+- The adapter now resolves at most three unattributable list entries per run through that endpoint, keeping only permitted metadata and deliberately discarding `body`. Unresolved entries remain preserved as rejected provenance.
+- A live re-run persisted one additional article from the resolved metadata; the remaining entries were left unresolved rather than fetched in bulk.
+- Full article bodies are never stored. Publisher pages are never fetched as a fallback.
+
+## Provider account setup (2026-12-19)
+
+- FreeNewsAPI.io operator account: IP allowlist configured for the operator's current egress address and enabled through the provider dashboard. If that address changes, API requests will be rejected until the allowlist is updated. The address is intentionally not recorded in the repository.
+- FreeNewsAPI.io usage observed: 10 of 5,000 daily requests used, 4,990 remaining; daily reset and monthly window were displayed by the provider. This independently corroborates quota state outside response headers.
+- No API key was viewed, copied, generated, or rotated. Credential values were never displayed.
+- The NewsData.io dashboard was not accessible without a signed-in session (HTTP 401), and no NewsAPI.org account page was configured in this session. Those providers need the operator's own login for account-level setup.
