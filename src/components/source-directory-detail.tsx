@@ -25,9 +25,21 @@ const detailSchema = z.object({
   policy: z
     .object({
       approvalStatus: z.string(),
+      authorizationStatus: z.string().optional(),
       collectionMethod: z.string(),
       termsUrl: z.string(),
       reviewedAt: z.string(),
+      restrictions: z.array(z.string()).optional(),
+      approvedScope: z.string().nullable().optional(),
+      approvedMetadataFields: z.array(z.string()).optional(),
+      retentionRestriction: z.string().nullable().optional(),
+      attributionRequirement: z.string().nullable().optional(),
+      excerptRestriction: z.string().nullable().optional(),
+      commercialUseRestriction: z.string().nullable().optional(),
+      reviewDueAt: z.string().nullable().optional(),
+      expiresAt: z.string().nullable().optional(),
+      supportingEvidence: z.array(z.record(z.string(), z.unknown())).optional(),
+      contactHistory: z.array(z.record(z.string(), z.unknown())).optional(),
     })
     .nullable()
     .optional(),
@@ -403,6 +415,11 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                 <dd>
                   {record.endpoint.feedVerificationStatus.replaceAll("_", " ")}
                 </dd>
+                <dt>Authorization state</dt>
+                <dd>
+                  {record.policy?.authorizationStatus?.replaceAll("_", " ") ??
+                    "Not reviewed"}
+                </dd>
                 <dt>Collection policy</dt>
                 <dd>
                   {record.policy
@@ -417,6 +434,24 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                     </span>
                   ) : null}
                 </dd>
+                {record.policy?.approvedScope ? (
+                  <>
+                    <dt>Approved scope</dt>
+                    <dd>{record.policy.approvedScope}</dd>
+                  </>
+                ) : null}
+                {record.policy?.restrictions?.length ? (
+                  <>
+                    <dt>Restrictions</dt>
+                    <dd>{record.policy.restrictions.join("; ")}</dd>
+                  </>
+                ) : null}
+                {record.policy?.retentionRestriction ? (
+                  <>
+                    <dt>Retention</dt>
+                    <dd>{record.policy.retentionRestriction}</dd>
+                  </>
+                ) : null}
                 <dt>Activation</dt>
                 <dd>
                   {record.endpoint.status === "active" &&
