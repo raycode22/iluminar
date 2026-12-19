@@ -92,6 +92,13 @@
       "when": 1797665387655,
       "tag": "0012_typical_killraven",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797673795639,
+      "tag": "0013_outgoing_champions",
+      "breakpoints": true
     }
   ]
 }
