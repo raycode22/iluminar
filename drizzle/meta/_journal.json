@@ -85,6 +85,13 @@
       "when": 1797658975460,
       "tag": "0011_green_sharon_carter",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797665387655,
+      "tag": "0012_typical_killraven",
+      "breakpoints": true
     }
   ]
 }
