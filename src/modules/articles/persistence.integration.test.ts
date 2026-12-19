@@ -28,6 +28,19 @@ const client = databaseUrl ? postgres(databaseUrl, { max: 4 }) : null;
 const testDb = client ? drizzle(client, { schema }) : null;
 const integrationDescribe = databaseUrl ? describe : describe.skip;
 
+const approvedMetadataFields = [
+  "title",
+  "link",
+  "guid",
+  "author",
+  "publishedAt",
+  "updatedAt",
+  "permittedExcerpt",
+  "language",
+  "category",
+  "imageUrl",
+];
+
 function item(overrides: Partial<RssItem> = {}): RssItem {
   return {
     title: "Fictional ferry terminal closes after inspection",
@@ -96,6 +109,7 @@ integrationDescribe("real article persistence and story formation", () => {
           collectedAt: new Date("2026-04-03T09:00:00.000Z"),
           extractionVersion: "rss-atom-v2",
           policyReviewId: null,
+          approvedMetadataFields,
           actorLabel: "integration-test",
           actorUserId: null,
         }),
@@ -128,6 +142,7 @@ integrationDescribe("real article persistence and story formation", () => {
           collectedAt: new Date("2026-04-03T10:00:00.000Z"),
           extractionVersion: "rss-atom-v2",
           policyReviewId: null,
+          approvedMetadataFields,
           actorLabel: "integration-test",
           actorUserId: null,
         }),
@@ -150,6 +165,7 @@ integrationDescribe("real article persistence and story formation", () => {
           collectedAt: new Date("2026-04-03T11:00:00.000Z"),
           extractionVersion: "rss-atom-v2",
           policyReviewId: null,
+          approvedMetadataFields,
           actorLabel: "integration-test",
           actorUserId: null,
         }),
@@ -186,6 +202,7 @@ integrationDescribe("real article persistence and story formation", () => {
           collectedAt: new Date("2026-04-03T12:00:00.000Z"),
           extractionVersion: "rss-atom-v2",
           policyReviewId: null,
+          approvedMetadataFields,
           actorLabel: "integration-test",
           actorUserId: null,
         }),
@@ -214,6 +231,7 @@ integrationDescribe("real article persistence and story formation", () => {
           collectedAt: new Date("2026-04-03T12:30:00.000Z"),
           extractionVersion: "rss-atom-v2",
           policyReviewId: null,
+          approvedMetadataFields,
           actorLabel: "integration-test",
           actorUserId: null,
         }),
@@ -258,6 +276,7 @@ integrationDescribe("real article persistence and story formation", () => {
             collectedAt: new Date("2026-04-03T13:00:00.000Z"),
             extractionVersion: "rss-atom-v2",
             policyReviewId: null,
+            approvedMetadataFields,
             actorLabel: "integration-test",
             actorUserId: null,
           }),
