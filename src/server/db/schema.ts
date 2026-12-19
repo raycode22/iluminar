@@ -522,6 +522,17 @@ export const contentItems = pgTable(
       .default({}),
     languageSource: varchar("language_source", { length: 40 }),
     languageConfidence: integer("language_confidence"),
+    relevanceClassification: varchar("relevance_classification", {
+      length: 40,
+    }),
+    relevanceConfidence: integer("relevance_confidence"),
+    relevanceClassifierVersion: varchar("relevance_classifier_version", {
+      length: 80,
+    }),
+    relevanceEvidence: jsonb("relevance_evidence")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   },
   (table) => [
@@ -1728,5 +1739,148 @@ export const publisherCorrespondence = pgTable(
     index("publisher_correspondence_endpoint_idx").on(table.sourceEndpointId),
     index("publisher_correspondence_kind_idx").on(table.kind),
     index("publisher_correspondence_occurred_idx").on(table.occurredAt),
+  ],
+);
+
+export const ingestionProviders = pgTable("ingestion_providers", {
+  providerKey: varchar("provider_key", { length: 80 }).primaryKey(),
+  displayName: varchar("display_name", { length: 200 }).notNull(),
+  enabled: boolean("enabled").notNull().default(false),
+  eligibility: varchar("eligibility", { length: 40 })
+    .notNull()
+    .default("development_only"),
+  docsUrl: text("docs_url").notNull(),
+  lastConfiguredAt: timestamp("last_configured_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const providerCollectionRuns = pgTable(
+  "provider_collection_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    providerKey: varchar("provider_key", { length: 80 }).notNull(),
+    ingestionRunId: uuid("ingestion_run_id").references(
+      () => ingestionRuns.id,
+      {
+        onDelete: "set null",
+      },
+    ),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    status: varchar("status", { length: 40 }).notNull().default("running"),
+    httpStatus: integer("http_status"),
+    articlesDiscovered: integer("articles_discovered").notNull().default(0),
+    articlesAccepted: integer("articles_accepted").notNull().default(0),
+    articlesRejected: integer("articles_rejected").notNull().default(0),
+    duplicatesFound: integer("duplicates_found").notNull().default(0),
+    relevanceCounts: jsonb("relevance_counts")
+      .$type<Record<string, number>>()
+      .notNull()
+      .default({}),
+    quota: jsonb("quota")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    errorCode: varchar("error_code", { length: 100 }),
+    errorMessage: text("error_message"),
+  },
+  (table) => [
+    index("provider_collection_runs_provider_idx").on(
+      table.providerKey,
+      table.startedAt,
+    ),
+    index("provider_collection_runs_status_idx").on(table.status),
+  ],
+);
+
+export const providerQuotaSnapshots = pgTable(
+  "provider_quota_snapshots",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    providerKey: varchar("provider_key", { length: 80 }).notNull(),
+    collectionRunId: uuid("collection_run_id").references(
+      () => providerCollectionRuns.id,
+      { onDelete: "set null" },
+    ),
+    capturedAt: timestamp("captured_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    dailyUsed: integer("daily_used"),
+    monthlyUsed: integer("monthly_used"),
+    creditsUsed: integer("credits_used"),
+    remaining: integer("remaining"),
+    quotaLimit: integer("quota_limit"),
+    resetAt: timestamp("reset_at", { withTimezone: true }),
+    rateLimited: boolean("rate_limited").notNull().default(false),
+    rawHeaders: jsonb("raw_headers")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+  },
+  (table) => [
+    index("provider_quota_snapshots_provider_idx").on(
+      table.providerKey,
+      table.capturedAt,
+    ),
+  ],
+);
+
+export const providerCollectionState = pgTable("provider_collection_state", {
+  providerKey: varchar("provider_key", { length: 80 }).primaryKey(),
+  pageCursor: varchar("page_cursor", { length: 2000 }),
+  lastWindowStart: timestamp("last_window_start", { withTimezone: true }),
+  lastWindowEnd: timestamp("last_window_end", { withTimezone: true }),
+  lastSuccessfulAt: timestamp("last_successful_at", { withTimezone: true }),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  circuitState: varchar("circuit_state", { length: 20 })
+    .notNull()
+    .default("closed"),
+  circuitOpenedAt: timestamp("circuit_opened_at", { withTimezone: true }),
+  cooldownUntil: timestamp("cooldown_until", { withTimezone: true }),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export const providerArticleProvenance = pgTable(
+  "provider_article_provenance",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    providerKey: varchar("provider_key", { length: 80 }).notNull(),
+    providerArticleId: varchar("provider_article_id", {
+      length: 1000,
+    }).notNull(),
+    collectionRunId: uuid("collection_run_id").references(
+      () => providerCollectionRuns.id,
+      { onDelete: "set null" },
+    ),
+    contentItemId: uuid("content_item_id").references(() => contentItems.id, {
+      onDelete: "set null",
+    }),
+    articleUrl: text("article_url").notNull(),
+    publisherName: varchar("publisher_name", { length: 300 }).notNull(),
+    publisherDomain: varchar("publisher_domain", { length: 300 }),
+    disposition: varchar("disposition", { length: 40 }).notNull(),
+    relevanceClassification: varchar("relevance_classification", {
+      length: 40,
+    }),
+    rawPayload: jsonb("raw_payload")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("provider_article_provenance_unique_idx").on(
+      table.providerKey,
+      table.providerArticleId,
+    ),
+    index("provider_article_provenance_url_idx").on(table.articleUrl),
+    index("provider_article_provenance_item_idx").on(table.contentItemId),
   ],
 );
