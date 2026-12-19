@@ -57,6 +57,28 @@ describe("article duplicate assessment", () => {
     ).toMatchObject({ decision: "updated_article" });
   });
 
+  it("preserves the original record when another channel returns the same URL", () => {
+    const result = assessDuplicate({
+      incoming: {
+        canonicalUrl: existing.canonicalUrl,
+        fingerprint: "f".repeat(64),
+        title: "A syndicated copy with a different headline",
+      },
+      incomingEndpointId: "00000000-0000-4000-8000-000000000002",
+      byCanonicalUrl: {
+        ...existing,
+        endpointId: "00000000-0000-4000-8000-000000000003",
+      },
+      byExternalGuid: null,
+      recent: [],
+    });
+    expect(result).toMatchObject({
+      decision: "same_canonical_article",
+      existingId: existing.id,
+    });
+    expect(result.rationale).toContain("another ingestion channel");
+  });
+
   it("matches by external feed identifier when the URL differs", () => {
     expect(
       assessDuplicate({
