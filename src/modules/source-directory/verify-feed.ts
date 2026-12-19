@@ -2,7 +2,10 @@ import { eq, sql } from "drizzle-orm";
 import { inspectRssOrAtom } from "@/modules/ingestion/rss";
 import { safeFetchFeed } from "@/modules/ingestion/safe-fetch";
 import { getIngestionWindow } from "@/modules/ingestion/rate-limit";
-import { evaluateRobotsTxt } from "@/modules/ingestion/robots";
+import {
+  crawlDelayRemainingMs,
+  evaluateRobotsTxt,
+} from "@/modules/ingestion/robots";
 import { db } from "@/server/db";
 import {
   auditEvents,
@@ -48,13 +51,16 @@ function classifyFeedFetchFailure(
 
 async function checkFeedPolicy(url: string): Promise<VerificationResult> {
   const robotsUrl = new URL("/robots.txt", url).toString();
+  const robotsCheckedAt = Date.now();
   const robotsResponse = await safeFetchFeed(robotsUrl, {
     timeoutMs: 10_000,
     maxBytes: 500_000,
   });
 
+  let crawlDelaySeconds: number | undefined;
   if (robotsResponse.ok) {
     const robots = evaluateRobotsTxt(robotsResponse.body, url);
+    if (robots.allowed) crawlDelaySeconds = robots.crawlDelaySeconds;
     if (!robots.allowed) {
       return {
         status: "robots_disallowed",
@@ -81,6 +87,14 @@ async function checkFeedPolicy(url: string): Promise<VerificationResult> {
     };
   }
 
+  const crawlDelay = crawlDelayRemainingMs(
+    robotsCheckedAt,
+    Date.now(),
+    crawlDelaySeconds,
+  );
+  if (crawlDelay > 0) {
+    await new Promise((resolve) => setTimeout(resolve, crawlDelay));
+  }
   const feedResponse = await safeFetchFeed(url);
   if (!feedResponse.ok) {
     const status = classifyFeedFetchFailure(
