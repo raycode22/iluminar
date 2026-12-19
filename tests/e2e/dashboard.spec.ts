@@ -243,6 +243,10 @@ test("every protected mutation route rejects unauthenticated requests", async ({
       path: "/api/disputes/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
     },
     { method: "POST", path: "/api/entities" },
+    {
+      method: "POST",
+      path: "/api/articles/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/relevance-review",
+    },
     { method: "POST", path: "/api/ingestion/due" },
     {
       method: "POST",
