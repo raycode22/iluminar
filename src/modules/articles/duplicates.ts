@@ -76,6 +76,7 @@ export function changedArticleFields(
 
 export function assessDuplicate(input: {
   incoming: IncomingArticleSnapshot;
+  incomingEndpointId?: string;
   byCanonicalUrl: ExistingArticleSnapshot | null;
   byExternalGuid: ExistingArticleSnapshot | null;
   recent: ExistingArticleSnapshot[];
@@ -83,6 +84,21 @@ export function assessDuplicate(input: {
   const existing = input.byCanonicalUrl ?? input.byExternalGuid;
   if (existing) {
     const changed = changedArticleFields(existing, input.incoming);
+    if (
+      changed.length > 0 &&
+      input.incomingEndpointId &&
+      existing.endpointId &&
+      existing.endpointId !== input.incomingEndpointId
+    ) {
+      return {
+        decision: "same_canonical_article",
+        existingId: existing.id,
+        similarity: 100,
+        rationale:
+          "Same canonical URL observed through another ingestion channel; the original record is preserved",
+        changedFields: changed,
+      };
+    }
     if (changed.length > 0) {
       return {
         decision: "updated_article",
