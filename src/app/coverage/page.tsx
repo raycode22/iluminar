@@ -1,5 +1,8 @@
 import { PageIntro, AnalysisPanel } from "@/components/analysis-components";
-import { listRealStories } from "@/modules/articles/queries";
+import {
+  getPublisherDiversity,
+  listRealStories,
+} from "@/modules/articles/queries";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +19,12 @@ function format(value: Date | string | null) {
 
 export default async function CoveragePage() {
   let stories: Awaited<ReturnType<typeof listRealStories>>;
+  let diversity: Awaited<ReturnType<typeof getPublisherDiversity>>;
   try {
-    stories = await listRealStories();
+    [stories, diversity] = await Promise.all([
+      listRealStories(),
+      getPublisherDiversity(),
+    ]);
   } catch {
     return (
       <div className="analysis-page">
@@ -59,12 +66,30 @@ export default async function CoveragePage() {
             <dd>{stories.filter((row) => Number(row.itemCount) > 0).length}</dd>
           </div>
           <div>
-            <dt>Unique publisher endpoints</dt>
+            <dt>Unique publisher outlets</dt>
+            <dd>{diversity.uniquePublishers}</dd>
+          </div>
+          <div>
+            <dt>Parent publishing groups</dt>
+            <dd>{diversity.parentGroups}</dd>
+          </div>
+          <div>
+            <dt>Confirmed independent publishers</dt>
+            <dd>{diversity.confirmedIndependentPublishers}</dd>
+          </div>
+          <div>
+            <dt>Publishers with unknown ownership</dt>
+            <dd>{diversity.unknownOwnershipPublishers}</dd>
+          </div>
+          <div>
+            <dt>Languages observed</dt>
             <dd>
-              {stories.reduce(
-                (total, row) => total + Number(row.publisherCount),
-                0,
-              )}
+              {diversity.languages
+                .map(
+                  ({ language, count }) =>
+                    `${language ?? "Unknown"} (${count})`,
+                )
+                .join(", ") || "None"}
             </dd>
           </div>
           <div>
