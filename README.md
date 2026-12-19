@@ -104,3 +104,12 @@ Sources whose collection policy is unclear or restrictive remain registered and 
 - Demonstration interfaces are available only under `/demo`. They are not counted in article, story, source, or coverage counts.
 - Deterministic automated fixtures live alongside their tests (`*.test.ts`) and in PostgreSQL integration tests that run against a disposable database.
 - No command seeds fictional records into production tables.
+
+## Publisher authorization
+
+Publisher permission is a human-governed process documented in
+[the onboarding procedure](docs/onboarding/PUBLISHER-ONBOARDING.md). Registered,
+technically verified, authorized, and actively collecting are separate states.
+The operator workflow is at `/operations/onboarding`; correspondence records are
+private, RBAC-protected, and never returned by the public source-directory API.
+The application does not contact publishers or send requests on your behalf.
