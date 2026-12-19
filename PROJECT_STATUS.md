@@ -338,3 +338,57 @@ All 22 candidate feeds were checked sequentially by the application. Each reques
 - The local database trusts Unix-socket connections inside the container; Docker-daemon access is privileged. Production secret management, network policy, backups/restoration, monitoring, incident response, MFA, and account-recovery governance remain open.
 - Robots extensions and some nonstandard matching behavior remain unsupported and fail closed. Robots compliance is not legal or terms-of-service approval.
 - Do not infer security or production readiness from successful tests/build. Human security, legal, source-policy, methodology, and accessibility reviews remain required before production deployment or real-source ingestion.
+
+# Milestone 6 — Controlled Live Ingestion and News Story Formation
+
+## Implemented
+
+- Real RSS/Atom article persistence with publisher attribution, canonical URL, author, publication and retrieval timestamps, permitted excerpt, language, category, image URL, feed endpoint, acquisition method, fingerprint, ingestion run, external identifier, and provenance. Full article text is not stored.
+- Duplicate handling that distinguishes exact duplicates, the same canonical article, updated feed entries (with a retained revision), near-duplicate titles, and separate reporting. Near duplicates are never merged automatically, and near-duplicate comparison is scoped to one publisher feed so identical cross-publisher headlines remain story candidates.
+- Explainable story formation using distinctive-token containment and overlap, a 72-hour window, conflicting-number and proper-name-slot rejection, an 80-point automatic threshold, and a review band. Uncertain matches are recorded as candidates and do not become authoritative memberships.
+- Manual story correction workflows for include, exclude, merge, split, and retitle, with story revisions, provenance, actor labels, and rationale. Article membership is unique per article.
+- A shared ingestion execution service used by both the authenticated HTTP route and the local operator commands. It preserves robots checks, redirect revalidation, atomic global/source rate limits, leases, fencing, retries, and failure isolation. One failed publisher does not stop another.
+- Collection-policy review records, activation history, and reviewer provenance. Ingestion requires an approved metadata-only policy review. Source activation is separate from registration and feed verification.
+- Real article and story interfaces at `/articles`, `/articles/[articleId]`, `/stories`, and the ingestion operations interface at `/operations`, plus a real-data summary on the dashboard. Synthetic demonstration content remains clearly separated. The empty database state is handled.
+- Local operator commands for source registration, policy review, approval/activation, feed verification, controlled ingestion, and state changes. They require an explicit local database, create no administrator account, and record `local_operator` provenance. `tsx` was declared as a direct development dependency so TypeScript path aliases resolve.
+
+## Database
+
+- Added migration `drizzle/0009_woozy_proudstar.sql`: article provenance and revision fields, run rejection counts, story method/origin/timestamps, membership review state, policy reviews, activation history, duplicate decisions, story match candidates, story revisions, and manual correction application fields.
+- A fresh disposable PostgreSQL database migrated through all nine migrations; the existing local database was also migrated.
+
+## Source policy review
+
+- Reviewed official terms and robots policies for the live-verified candidates on 2026-12-19.
+- **Rappler** explicitly prohibits automated access, indexing, storage, and aggregation without prior written consent. Recorded as prohibited/rejected.
+- **The Philippine Star** and **Interaksyon** restrict reuse to personal non-commercial use and require prior written permission. Recorded as unclear/pending.
+- **Davao Today** prohibits reproduction and republication and requires prior written permission for other uses. Recorded as unclear/pending.
+- No official terms could be located for Abante, Current PH, Daily Tribune, Mindanao Times, MoneyClub PH, Panay News, or Visayan Daily Star, so they remain unclear and inactive.
+- **Official Gazette of the Philippines** publishes an RSS feed at `https://www.officialgazette.gov.ph/feed/` (the trailing slash is significant) and robots allows it. It was live-verified (HTTP 200, valid RSS, 10 items), approved as a metadata-only government primary-source feed, and activated. It is not counted as independent newsroom coverage.
+- **PIA** remains blocked by its robots policy. No other government source has a candidate feed.
+- One source was activated and 10 real articles were ingested. All restricted commercial sources remain visible and labeled "Unavailable: Seeking Authorization".
+
+## Live ingestion evidence
+
+- First run (`m6-batch-1`): 10 feed entries seen, 10 articles persisted, 10 stories created, 0 rejected, 0 duplicates. Run `0af63523-a9fd-4fe3-8d59-d4455b440e45`.
+- Repeated run (`m6-batch-2`): 10 entries seen, 0 new articles, 10 exact duplicates, 0 stories created. Run `7dc5ca1b-9844-4a87-a25a-8fd372a6078a`.
+- The local database holds 10 articles from one publisher endpoint, 10 story memberships, and 10 exact-duplicate decisions. The `/api/articles` endpoint returned the same 10 records with source attribution and original links.
+- This demonstrates real retrieval, persistence, attribution, repeated-run duplicate detection, and display. It does not demonstrate cross-publisher grouping on live data; that path is covered by PostgreSQL integration tests.
+
+## Verification
+
+- `corepack pnpm format:check` passed.
+- `corepack pnpm typecheck` passed.
+- `corepack pnpm lint` passed.
+- `corepack pnpm test` passed with the PostgreSQL integration suites enabled against the fresh migrated database: article persistence, idempotent re-ingestion, updated-entry revisions, near-duplicate deferral, cross-publisher story grouping, transaction rollback, policy/activation gating, and source-state changes.
+- `corepack pnpm test:e2e` passed: 12 Chromium tests, including real-article empty/populated states, source filtering, original article links, synthetic/live separation, and unauthenticated rejection for protected operations.
+- `corepack pnpm build` passed.
+
+## Limitations
+
+- Only one primary-source government feed could be collected; no commercial newsroom was authorized, so cross-publisher live coverage and story grouping are not demonstrated with real data.
+- The Official Gazette's policy pages returned HTTP 403, so government-work status is the documented basis rather than a publisher grant. Authorization for the restricted publishers remains required.
+- Story grouping is deterministic title-based matching, not event identity. It requires human review and will produce false negatives and false positives.
+- The local operator path is not a substitute for an authenticated multi-user review workflow. It requires explicit approval records and records null-user provenance.
+- Content roles are not inferred from feeds, so primary-source and official records remain unclassified unless separately reviewed; they are not counted as independent newsroom coverage.
+- No production scheduler, deployment, or production-readiness claim is part of this milestone.
