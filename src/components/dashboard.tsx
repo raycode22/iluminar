@@ -10,6 +10,7 @@ import {
   demonstrationMethodologyVersion,
   syntheticStories,
 } from "@/domain/media-intelligence";
+import { LatestArticlesSummary } from "@/components/latest-articles-summary";
 
 const eligibleArticles = syntheticArticles.filter(
   (article) => article.eligible,
@@ -60,6 +61,10 @@ export function Dashboard() {
             evidence.
           </p>
         </div>
+      </section>
+
+      <section className="dashboard-grid">
+        <LatestArticlesSummary />
       </section>
 
       <section className="notice alert alert-info" role="note">
