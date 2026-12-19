@@ -13,6 +13,9 @@ const querySchema = z.object({
   publishedFrom: z.string().datetime().optional(),
   publishedTo: z.string().datetime().optional(),
   includeUndated: z.enum(["true", "false"]).default("false"),
+  relevance: z
+    .enum(["confirmed", "probable", "uncertain", "not_relevant"])
+    .optional(),
 });
 
 export async function GET(request: Request) {
@@ -26,6 +29,7 @@ export async function GET(request: Request) {
       publishedFrom: url.searchParams.get("publishedFrom") ?? undefined,
       publishedTo: url.searchParams.get("publishedTo") ?? undefined,
       includeUndated: url.searchParams.get("includeUndated") ?? "false",
+      relevance: url.searchParams.get("relevance") ?? undefined,
     });
     const [result, sources] = await Promise.all([
       listRealArticles({
