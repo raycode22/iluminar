@@ -12,6 +12,9 @@ const environmentSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   ILUMINAR_APP_ORIGIN: z.string().url().optional(),
+  NEWSAPIORG_KEY: z.string().min(1).optional(),
+  FREENEWSAPIIO_KEY: z.string().min(1).optional(),
+  NEWSDATAIO_KEY: z.string().min(1).optional(),
 });
 
 export const env = environmentSchema.parse(process.env);
