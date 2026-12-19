@@ -272,6 +272,11 @@ export const entities = pgTable(
     entityType: entityTypeEnum("entity_type").notNull(),
     canonicalName: varchar("canonical_name", { length: 300 }).notNull(),
     aliases: jsonb("aliases").$type<string[]>().notNull().default([]),
+    identityRole: varchar("identity_role", { length: 40 })
+      .notNull()
+      .default("publisher"),
+    canonicalDomain: varchar("canonical_domain", { length: 300 }),
+    publicDocumentationUrl: text("public_documentation_url"),
     status: varchar("status", { length: 40 }).notNull().default("active"),
     metadata: jsonb("metadata")
       .$type<Record<string, unknown>>()
@@ -341,6 +346,13 @@ export const sourceEndpoints = pgTable(
       .$type<string[]>()
       .notNull()
       .default([]),
+    geographicCoverageProvenance: jsonb("geographic_coverage_provenance")
+      .$type<
+        Record<string, { provenance: string; confidence: number | null }>
+      >()
+      .notNull()
+      .default({}),
+    languageProvenance: varchar("language_provenance", { length: 40 }),
     sourceTypeFacets: jsonb("source_type_facets")
       .$type<string[]>()
       .notNull()
@@ -1915,5 +1927,73 @@ export const articleRelevanceReviews = pgTable(
   (table) => [
     index("article_relevance_reviews_item_idx").on(table.contentItemId),
     index("article_relevance_reviews_time_idx").on(table.reviewedAt),
+  ],
+);
+
+export const sourceMetadataVerifications = pgTable(
+  "source_metadata_verifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entityId: uuid("entity_id")
+      .notNull()
+      .references(() => entities.id, { onDelete: "cascade" }),
+    sourceEndpointId: uuid("source_endpoint_id").references(
+      () => sourceEndpoints.id,
+      { onDelete: "cascade" },
+    ),
+    field: varchar("field", { length: 80 }).notNull(),
+    previousValue: jsonb("previous_value").$type<unknown>(),
+    nextValue: jsonb("next_value").$type<unknown>(),
+    decision: varchar("decision", { length: 40 }).notNull(),
+    valueStatus: varchar("value_status", { length: 40 }).notNull(),
+    provenance: varchar("provenance", { length: 40 }).notNull(),
+    rationale: text("rationale").notNull(),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewerLabel: varchar("reviewer_label", { length: 200 }).notNull(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("source_metadata_verifications_entity_idx").on(table.entityId),
+    index("source_metadata_verifications_field_idx").on(table.field),
+    index("source_metadata_verifications_time_idx").on(table.verifiedAt),
+  ],
+);
+
+export const entityRelationshipReviews = pgTable(
+  "entity_relationship_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    relationshipId: uuid("relationship_id")
+      .notNull()
+      .references(() => entityRelationships.id, { onDelete: "cascade" }),
+    previousStatus: relationshipStatusEnum("previous_status").notNull(),
+    nextStatus: relationshipStatusEnum("next_status").notNull(),
+    decision: varchar("decision", { length: 40 }).notNull(),
+    rationale: text("rationale").notNull(),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewerLabel: varchar("reviewer_label", { length: 200 }).notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("entity_relationship_reviews_relationship_idx").on(
+      table.relationshipId,
+    ),
+    index("entity_relationship_reviews_time_idx").on(table.reviewedAt),
   ],
 );
