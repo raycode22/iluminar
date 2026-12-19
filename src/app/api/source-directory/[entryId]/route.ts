@@ -6,6 +6,7 @@ import {
   entitySourceRoleReviewHistory,
   entitySourceRoles,
   feedVerificationAttempts,
+  sourceCollectionPolicyReviews,
   sourceDirectoryEntries,
   sourceEndpoints,
 } from "@/server/db/schema";
@@ -45,6 +46,16 @@ export async function GET(
       );
     }
 
+    const [policy] = row.endpoint
+      ? await db
+          .select()
+          .from(sourceCollectionPolicyReviews)
+          .where(
+            eq(sourceCollectionPolicyReviews.sourceEndpointId, row.endpoint.id),
+          )
+          .orderBy(desc(sourceCollectionPolicyReviews.reviewedAt))
+          .limit(1)
+      : [];
     const [roles, attempts, roleReviewHistory] = await Promise.all([
       db
         .select()
@@ -91,6 +102,14 @@ export async function GET(
         ...row.entry,
         entity: { id: row.entity.id, name: row.entity.canonicalName },
         endpoint: row.endpoint,
+        policy: policy
+          ? {
+              approvalStatus: policy.approvalStatus,
+              collectionMethod: policy.collectionMethod,
+              termsUrl: policy.termsUrl,
+              reviewedAt: policy.reviewedAt,
+            }
+          : null,
         roles,
         verificationHistory: attempts,
         roleReviewHistory,
