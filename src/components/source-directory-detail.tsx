@@ -22,6 +22,15 @@ const detailSchema = z.object({
   rawHeaders: z.array(z.string()),
   rawCells: z.array(z.string()),
   endpointId: z.string().uuid().nullable(),
+  policy: z
+    .object({
+      approvalStatus: z.string(),
+      collectionMethod: z.string(),
+      termsUrl: z.string(),
+      reviewedAt: z.string(),
+    })
+    .nullable()
+    .optional(),
   endpoint: z
     .object({
       id: z.string().uuid(),
@@ -393,6 +402,20 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
                 <dt>Application verification</dt>
                 <dd>
                   {record.endpoint.feedVerificationStatus.replaceAll("_", " ")}
+                </dd>
+                <dt>Collection policy</dt>
+                <dd>
+                  {record.policy
+                    ? `${record.policy.approvalStatus} · ${record.policy.collectionMethod.replaceAll("_", " ")} · reviewed ${record.policy.reviewedAt.slice(0, 10)}`
+                    : "No policy review recorded"}
+                  {!(
+                    record.endpoint.status === "active" &&
+                    !record.endpoint.deactivatedAt
+                  ) && record.policy?.approvalStatus !== "approved" ? (
+                    <span className="badge badge-warning">
+                      Unavailable: Seeking Authorization
+                    </span>
+                  ) : null}
                 </dd>
                 <dt>Activation</dt>
                 <dd>
