@@ -392,3 +392,51 @@ All 22 candidate feeds were checked sequentially by the application. Each reques
 - The local operator path is not a substitute for an authenticated multi-user review workflow. It requires explicit approval records and records null-user provenance.
 - Content roles are not inferred from feeds, so primary-source and official records remain unclassified unless separately reviewed; they are not counted as independent newsroom coverage.
 - No production scheduler, deployment, or production-readiness claim is part of this milestone.
+
+# Milestone 6.1 — Synthetic Data Audit and Production Data Cleanup
+
+## Audit and classification
+
+- **Synthetic development fixtures (code only):** 5 fictional source profiles, 2 story fixtures, 9 article fixtures, 3 framing observations, 1 claim example, and 1 ownership illustration in `src/domain/media-intelligence.ts` and `src/domain/demo-data.ts`. All are fictional (`.example` domains, `demo-item-` identifiers) and are now in `src/fixtures/synthetic-media.ts` and `src/fixtures/synthetic-demo-data.ts`.
+- **Hardcoded demonstration content:** dashboard metric cards and story/coverage panels, plus the Media Landscape, Coverage, Framing, Ownership, and Claim pages. These were production-facing fallbacks and have been removed from production routes.
+- **Automated test fixtures:** deterministic RSS/Atom, CSV, story-matching, duplicate, and SSRF fixtures in `*.test.ts` files and PostgreSQL integration tests. Retained.
+- **Placeholder requiring removal:** none beyond the demonstration fallbacks above.
+- **Unknown provenance:** none found.
+- **Real production data:** the imported Philippine source directory, the Official Gazette feed and articles, verification history, ingestion runs, policy reviews, and audit events. Retained.
+
+## Database inventory and cleanup
+
+- Non-empty tables before cleanup: 76 entities and directory entries, 88 suggested source roles, 23 source endpoints (22 directory candidates plus the Official Gazette feed), 10 real articles, 10 stories with 10 memberships and 10 revisions, 20 duplicate decisions, 2 ingestion runs and 2 jobs, 24 feed-verification attempts, 23 legacy and 24 persistent rate windows, 5 collection-policy reviews, 1 activation record, 33 audit events, and 2 import runs.
+- Searches for `.example`/localhost URLs and fictional, synthetic, demo, mock, test, integration, dummy, or placeholder names returned **0 synthetic database records** across entities, articles, endpoints, and stories.
+- **Records removed: 0.** No record was conclusively synthetic, so no destructive cleanup was run and no backup was required. The safe backup/rollback procedure is documented in `docs/OPERATIONS.md`.
+- **Records preserved:** all of the above, including unreviewed or inactive source records. The original source CSV was not touched.
+
+## Fixture and interface changes
+
+- Split production schemas and taxonomy from fixture data. `src/domain/media-intelligence.ts` now contains only production schemas, labels, and bucket mappings.
+- Added `src/fixtures/` for unmistakably fictional data and updated all importers.
+- Production routes now show real records or empty states: `/`, `/stories`, `/landscape`, `/framing`, `/ownership`, `/claims`, and `/coverage`. Coverage uses persisted articles and discloses counts without percentages or invented classifications.
+- Preserved demonstration views only under `/demo` (with `/demo/stories`), linked from empty states and documented in the README.
+
+## Safeguards
+
+- Synthetic fixtures are TypeScript values, never seeded into production tables.
+- Article, story, source, and coverage queries read PostgreSQL only; no fixture module is imported by an API or analytics query.
+- Government and official primary-source records remain distinguishable and are not counted as independent newsroom coverage.
+- Human-curated and live-ingested records remain distinct in provenance fields.
+
+## Verification
+
+- `corepack pnpm format:check` passed.
+- `corepack pnpm typecheck` passed.
+- `corepack pnpm lint` passed.
+- `corepack pnpm test` passed: 83 tests passed, 6 PostgreSQL integration tests skipped without `TEST_DATABASE_URL`.
+- `corepack pnpm test:e2e` passed: 12 Chromium tests.
+- `corepack pnpm build` passed, including the `/demo` routes.
+- The local database was re-inspected after the changes: 10 Official Gazette articles and all 76 directory records remain intact.
+
+## Remaining synthetic content
+
+- `src/fixtures/` demonstration data, rendered only under `/demo`.
+- Deterministic unit and integration test fixtures.
+- No synthetic content remains in production-facing pages or database tables.
