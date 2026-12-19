@@ -206,6 +206,40 @@ export const collectionPolicyApprovalEnum = pgEnum(
   ["approved", "rejected", "pending"],
 );
 
+export const collectionAuthorizationStatusEnum = pgEnum(
+  "collection_authorization_status",
+  [
+    "not_reviewed",
+    "research_required",
+    "permission_requested",
+    "awaiting_response",
+    "authorized_metadata",
+    "authorized_licensed",
+    "restricted",
+    "declined",
+    "expired",
+    "under_legal_review",
+  ],
+);
+
+export const correspondenceDirectionEnum = pgEnum("correspondence_direction", [
+  "inbound",
+  "outbound",
+  "internal",
+]);
+
+export const correspondenceKindEnum = pgEnum("correspondence_kind", [
+  "research_note",
+  "request_prepared",
+  "request_submitted",
+  "publisher_response",
+  "clarification",
+  "permission_granted",
+  "permission_declined",
+  "permission_withdrawn",
+  "internal_note",
+]);
+
 export const sourceActivationStateEnum = pgEnum("source_activation_state", [
   "active",
   "inactive",
@@ -486,6 +520,8 @@ export const contentItems = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
+    languageSource: varchar("language_source", { length: 40 }),
+    languageConfidence: integer("language_confidence"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   },
   (table) => [
@@ -1495,6 +1531,30 @@ export const sourceCollectionPolicyReviews = pgTable(
     methodVersion: varchar("method_version", { length: 80 })
       .notNull()
       .default("manual-policy-review-v1"),
+    authorizationStatus: collectionAuthorizationStatusEnum(
+      "authorization_status",
+    )
+      .notNull()
+      .default("not_reviewed"),
+    approvedScope: text("approved_scope"),
+    approvedMetadataFields: jsonb("approved_metadata_fields")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    retentionRestriction: text("retention_restriction"),
+    attributionRequirement: text("attribution_requirement"),
+    excerptRestriction: text("excerpt_restriction"),
+    commercialUseRestriction: text("commercial_use_restriction"),
+    reviewDueAt: timestamp("review_due_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    supportingEvidence: jsonb("supporting_evidence")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    contactHistory: jsonb("contact_history")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1502,6 +1562,9 @@ export const sourceCollectionPolicyReviews = pgTable(
   (table) => [
     index("source_policy_reviews_endpoint_idx").on(table.sourceEndpointId),
     index("source_policy_reviews_approval_idx").on(table.approvalStatus),
+    index("source_policy_reviews_authorization_idx").on(
+      table.authorizationStatus,
+    ),
   ],
 );
 
@@ -1635,5 +1698,35 @@ export const storyClusterRevisions = pgTable(
   (table) => [
     index("story_cluster_revisions_story_idx").on(table.storyClusterId),
     index("story_cluster_revisions_created_idx").on(table.createdAt),
+  ],
+);
+
+export const publisherCorrespondence = pgTable(
+  "publisher_correspondence",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceEndpointId: uuid("source_endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    direction: correspondenceDirectionEnum("direction").notNull(),
+    kind: correspondenceKindEnum("kind").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    contactLabel: varchar("contact_label", { length: 300 }),
+    subject: varchar("subject", { length: 500 }).notNull(),
+    reference: varchar("reference", { length: 500 }),
+    summary: text("summary").notNull(),
+    evidenceUrl: text("evidence_url"),
+    recordedByLabel: varchar("recorded_by_label", { length: 200 }).notNull(),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("publisher_correspondence_endpoint_idx").on(table.sourceEndpointId),
+    index("publisher_correspondence_kind_idx").on(table.kind),
+    index("publisher_correspondence_occurred_idx").on(table.occurredAt),
   ],
 );
