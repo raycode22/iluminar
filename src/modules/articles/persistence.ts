@@ -40,10 +40,13 @@ export async function persistFeedItems(
     collectedAt: Date;
     extractionVersion: string;
     policyReviewId: string | null;
+    approvedMetadataFields: string[];
     actorLabel: string;
     actorUserId: string | null;
   },
 ): Promise<FeedPersistenceResult> {
+  const permitted = new Set(input.approvedMetadataFields);
+  const permission = (field: string) => permitted.has(field);
   const result: FeedPersistenceResult = {
     created: 0,
     updated: 0,
@@ -112,7 +115,34 @@ export async function persistFeedItems(
     (row) => row.endpointId === input.endpointId,
   );
 
-  for (const item of input.items) {
+  for (const rawItem of input.items) {
+    const item: RssItem = {
+      title: rawItem.title,
+      link: rawItem.link,
+      guid: permission("guid") ? rawItem.guid : undefined,
+      author: permission("author") ? rawItem.author : undefined,
+      publishedAt: permission("publishedAt") ? rawItem.publishedAt : undefined,
+      updatedAt: permission("updatedAt") ? rawItem.updatedAt : undefined,
+      permittedExcerpt: permission("permittedExcerpt")
+        ? rawItem.permittedExcerpt
+        : undefined,
+      language: permission("language") ? rawItem.language : undefined,
+      category: permission("category") ? rawItem.category : undefined,
+      imageUrl: permission("imageUrl") ? rawItem.imageUrl : undefined,
+    };
+    const withheldFields = Object.entries({
+      guid: rawItem.guid,
+      author: rawItem.author,
+      publishedAt: rawItem.publishedAt,
+      updatedAt: rawItem.updatedAt,
+      permittedExcerpt: rawItem.permittedExcerpt,
+      language: rawItem.language,
+      category: rawItem.category,
+      imageUrl: rawItem.imageUrl,
+    })
+      .filter(([field, value]) => value !== undefined && !permission(field))
+      .map(([field]) => field);
+
     const fingerprint = createContentFingerprint(
       item.link,
       item.title,
@@ -240,6 +270,7 @@ export async function persistFeedItems(
           observedAt: input.collectedAt.toISOString(),
           extractionVersion: input.extractionVersion,
           collectionPolicyReviewId: input.policyReviewId,
+          withheldFields,
           nearDuplicateOf:
             assessment.decision === "near_duplicate"
               ? assessment.existingId
