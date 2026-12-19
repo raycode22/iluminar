@@ -9,3 +9,7 @@ const client = postgres(env.DATABASE_URL, {
 });
 
 export const db = drizzle(client, { schema });
+
+export async function closeDatabase(): Promise<void> {
+  await client.end();
+}
