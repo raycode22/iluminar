@@ -34,6 +34,15 @@ export async function approveSourceForIngestion(
     unresolvedQuestions?: string;
     evidenceNotes?: string;
     activationReason: string;
+    approvedMetadataFields?: string[];
+    retentionRestriction?: string;
+    attributionRequirement?: string;
+    excerptRestriction?: string;
+    commercialUseRestriction?: string;
+    reviewDueAt?: Date;
+    expiresAt?: Date;
+    supportingEvidence?: Record<string, unknown>[];
+    contactHistory?: Record<string, unknown>[];
   },
 ): Promise<ApprovalResult> {
   return database.transaction(async (transaction) => {
@@ -73,6 +82,36 @@ export async function approveSourceForIngestion(
         restrictions: input.restrictions,
         unresolvedQuestions: input.unresolvedQuestions ?? null,
         evidenceNotes: input.evidenceNotes ?? null,
+        authorizationStatus: "authorized_metadata",
+        approvedScope:
+          "Metadata, headline, canonical link, publisher attribution, and short permitted excerpt",
+        approvedMetadataFields:
+          input.approvedMetadataFields &&
+          input.approvedMetadataFields.length > 0
+            ? input.approvedMetadataFields
+            : [
+                "title",
+                "link",
+                "author",
+                "publishedAt",
+                "updatedAt",
+                "language",
+                "category",
+                "imageUrl",
+                "permittedExcerpt",
+              ],
+        retentionRestriction: input.retentionRestriction ?? null,
+        attributionRequirement:
+          input.attributionRequirement ??
+          "Display the publisher name and link to the original article",
+        excerptRestriction:
+          input.excerptRestriction ??
+          "Short feed-provided excerpt only; no full-text republication",
+        commercialUseRestriction: input.commercialUseRestriction ?? null,
+        reviewDueAt: input.reviewDueAt ?? null,
+        expiresAt: input.expiresAt ?? null,
+        supportingEvidence: input.supportingEvidence ?? [],
+        contactHistory: input.contactHistory ?? [],
       })
       .returning({ id: sourceCollectionPolicyReviews.id });
 
@@ -185,7 +224,10 @@ export async function setSourceActivationState(
             eq(sourceCollectionPolicyReviews.approvalStatus, "approved"),
           ),
         )
-        .orderBy(desc(sourceCollectionPolicyReviews.reviewedAt))
+        .orderBy(
+          desc(sourceCollectionPolicyReviews.reviewedAt),
+          desc(sourceCollectionPolicyReviews.createdAt),
+        )
         .limit(1);
       if (
         !approvedPolicy ||
@@ -247,6 +289,27 @@ export async function reviewSourcePolicy(
     restrictions: string[];
     unresolvedQuestions?: string;
     evidenceNotes?: string;
+    authorizationStatus?:
+      | "not_reviewed"
+      | "research_required"
+      | "permission_requested"
+      | "awaiting_response"
+      | "authorized_metadata"
+      | "authorized_licensed"
+      | "restricted"
+      | "declined"
+      | "expired"
+      | "under_legal_review";
+    approvedScope?: string;
+    approvedMetadataFields?: string[];
+    retentionRestriction?: string;
+    attributionRequirement?: string;
+    excerptRestriction?: string;
+    commercialUseRestriction?: string;
+    reviewDueAt?: Date;
+    expiresAt?: Date;
+    supportingEvidence?: Record<string, unknown>[];
+    contactHistory?: Record<string, unknown>[];
   },
 ): Promise<
   | { kind: "not_found"; message: string }
@@ -278,6 +341,23 @@ export async function reviewSourcePolicy(
         restrictions: input.restrictions,
         unresolvedQuestions: input.unresolvedQuestions ?? null,
         evidenceNotes: input.evidenceNotes ?? null,
+        authorizationStatus:
+          input.authorizationStatus ??
+          (input.approvalStatus === "approved"
+            ? "authorized_metadata"
+            : input.approvalStatus === "rejected"
+              ? "declined"
+              : "permission_requested"),
+        approvedScope: input.approvedScope ?? null,
+        approvedMetadataFields: input.approvedMetadataFields ?? [],
+        retentionRestriction: input.retentionRestriction ?? null,
+        attributionRequirement: input.attributionRequirement ?? null,
+        excerptRestriction: input.excerptRestriction ?? null,
+        commercialUseRestriction: input.commercialUseRestriction ?? null,
+        reviewDueAt: input.reviewDueAt ?? null,
+        expiresAt: input.expiresAt ?? null,
+        supportingEvidence: input.supportingEvidence ?? [],
+        contactHistory: input.contactHistory ?? [],
       })
       .returning({ id: sourceCollectionPolicyReviews.id });
     await transaction.insert(auditEvents).values({
