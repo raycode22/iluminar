@@ -24,7 +24,9 @@
     "operator:approve-source": "tsx --env-file=.env scripts/approve-source.ts",
     "operator:verify-feed": "tsx --env-file=.env scripts/verify-feed.ts",
     "operator:ingest-source": "tsx --env-file=.env scripts/ingest-source.ts",
-    "operator:set-source-state": "tsx --env-file=.env scripts/set-source-state.ts"
+    "operator:set-source-state": "tsx --env-file=.env scripts/set-source-state.ts",
+    "operator:configure-provider": "tsx --env-file=.env scripts/configure-provider.ts",
+    "operator:collect-provider": "tsx --env-file=.env scripts/collect-provider.ts"
   },
   "dependencies": {
     "daisyui": "^5.8.3",
