@@ -529,7 +529,9 @@ export async function collectFromProvider(
               fetchedAt: now,
             })
             .onConflictDoNothing();
-          if (contentItemId) {
+          // Preserve the first recorded relevance assessment and its
+          // evidence; later observations are duplicates, not corrections.
+          if (contentItemId && !existingUrlSet.has(article.url)) {
             await transaction
               .update(contentItems)
               .set({
@@ -620,7 +622,7 @@ export async function collectFromProvider(
     }
 
     const status: CollectionStatus =
-      page.articles.length === 0 || rejected.length > 0
+      providerArticles.length === 0 || rejected.length > 0
         ? "partial"
         : "succeeded";
     await db
@@ -629,8 +631,8 @@ export async function collectFromProvider(
         completedAt: new Date(),
         status,
         httpStatus: response.status,
-        articlesDiscovered: page.articles.length,
-        articlesAccepted: persistence.created,
+        articlesDiscovered: providerArticles.length,
+        articlesAccepted: accepted.length,
         articlesRejected: rejected.length + providerRejected.length,
         duplicatesFound: persistence.duplicates,
         relevanceCounts,
@@ -669,7 +671,7 @@ export async function collectFromProvider(
       status,
       runId: providerRun.id,
       ingestedArticles: persistence.created,
-      discovered: page.articles.length,
+      discovered: providerArticles.length,
       accepted: accepted.length,
       rejected: rejected.length + providerRejected.length,
       duplicates: persistence.duplicates,
