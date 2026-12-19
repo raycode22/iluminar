@@ -51,3 +51,21 @@ The local container's Unix-socket authentication is trusted. Anyone with access 
 - Record a backup before deletion, for example `pg_dump "$DATABASE_URL" -Fc -f before-cleanup.dump`, and confirm it can be listed with `pg_restore -l`.
 - Run deletions only in an explicit transaction against a confirmed local database, delete dependent rows in foreign-key order, and record affected counts. Roll back if counts differ from the inventory; otherwise commit and re-run the inventory.
 - The Milestone 6.1 inventory found no synthetic records in the local database, so no deletion or confirmation was required. Do not run cleanup automatically.
+
+## Administrator bootstrap (verified against `scripts/bootstrap-admin.ts`)
+
+Prerequisites: the local PostgreSQL database is running and `DATABASE_URL` is configured in the ignored `.env`. Run in an interactive terminal:
+
+```sh
+corepack pnpm admin:bootstrap
+```
+
+It prompts for an administrator email, display name, then a hidden password and confirmation (minimum 12 characters). Password input requires a TTY. It uses a PostgreSQL advisory lock, refuses to run if any administrator already exists, hashes with scrypt, and writes an `admin.bootstrap` audit event without recording the password. On success it prints a confirmation and you sign in through the application. There is no public registration endpoint.
+
+Recovery:
+
+```sh
+corepack pnpm admin:reset-password
+```
+
+This prompts for an administrator email and a new hidden password, updates the hash, revokes all sessions for that account, and writes an `admin.password_reset` audit event. Both commands must be run only by an authorized local operator; no credentials are stored in the repository.
