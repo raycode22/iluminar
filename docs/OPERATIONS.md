@@ -42,3 +42,12 @@ The local container's Unix-socket authentication is trusted. Anyone with access 
 - `POST /api/ingestion/due` is an authenticated claim operation that creates idempotent jobs and returns short-lived lease contracts. It is not a scheduler; a future hosting-specific runner must follow the contract and enforce retries without activating sources implicitly.
 - Jobs are serialized per endpoint, fenced by lease token and attempt number, recover after lease expiry, and retry with exponential delay capped at one hour. Repeated requests do not create duplicate jobs.
 - Each feed and redirect hop revalidates the destination, applies robots policy, and reserves both global and endpoint request capacity. Robots failures and unsupported directives block the request. Do not route around a failed policy or activate sources to test connectivity.
+
+## Synthetic data and safe cleanup
+
+- Production tables must contain only ingested, human-curated, or official records. Fictional demonstration data belongs in `src/fixtures/` and appears only under `/demo`.
+- Before any cleanup, inventory every table (`pg_stat_user_tables`) and search for markers such as `.example` URLs, `demo-` identifiers, and fictional/synthetic names. Classify each record as real, human-curated, synthetic, test, or unknown. Unknown records are not deleted.
+- Protect the imported source directory, real articles, feed-verification history, ingestion runs, provenance, audit events, and human-reviewed records. Inactive or unreviewed real records are not synthetic.
+- Record a backup before deletion, for example `pg_dump "$DATABASE_URL" -Fc -f before-cleanup.dump`, and confirm it can be listed with `pg_restore -l`.
+- Run deletions only in an explicit transaction against a confirmed local database, delete dependent rows in foreign-key order, and record affected counts. Roll back if counts differ from the inventory; otherwise commit and re-run the inventory.
+- The Milestone 6.1 inventory found no synthetic records in the local database, so no deletion or confirmation was required. Do not run cleanup automatically.
