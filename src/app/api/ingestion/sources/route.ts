@@ -1,14 +1,16 @@
 import { z } from "zod";
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc } from "drizzle-orm";
 import { db } from "@/server/db";
 import { sourceEndpoints } from "@/server/db/schema";
 import {
+  apiError,
   handleApiError,
   recordAuditEvent,
   requirePermission,
   validateMutationOrigin,
 } from "@/server/api";
 import { normalizeSourceFeedConfig } from "@/modules/ingestion/source-config";
+import { registerRssSource } from "@/modules/source-operations/registration";
 
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -16,6 +18,8 @@ const querySchema = z.object({
 });
 
 export async function GET(request: Request) {
+  const authorization = await requirePermission(request, "content.read");
+  if (!authorization.ok) return authorization.response;
   try {
     const url = new URL(request.url);
     const query = querySchema.parse({
@@ -53,37 +57,21 @@ export async function POST(request: Request) {
   if (!authorization.ok) return authorization.response;
   try {
     const config = normalizeSourceFeedConfig(await request.json());
-    const [row] = await db
-      .insert(sourceEndpoints)
-      .values({
-        ownerEntityId: config.ownerEntityId,
-        platform: "web",
-        endpointType: "rss_atom",
-        url: config.url,
-        termsReviewed: config.termsReviewed,
-        pollIntervalSeconds: config.pollIntervalSeconds,
-        policyReviewedAt: config.termsReviewed ? new Date() : null,
-        language: config.language,
-        geographicCoverage: config.geographicCoverage,
-        sourceTypeFacets: config.sourceTypeFacets,
-        mediaFormatFacets: config.mediaFormatFacets,
-        metadata: config.rightsPolicy
-          ? { rightsPolicy: config.rightsPolicy }
-          : {},
-      })
-      .onConflictDoNothing({ target: sourceEndpoints.url })
-      .returning();
-    if (!row) {
-      const [existing] = await db
-        .select()
-        .from(sourceEndpoints)
-        .where(eq(sourceEndpoints.url, config.url))
-        .limit(1);
+    const result = await registerRssSource(db, config);
+    if (result.kind === "conflict") {
+      return apiError(
+        409,
+        "SOURCE_URL_CONFLICT",
+        "This endpoint URL is already registered to another source entity",
+      );
+    }
+    if (result.kind === "duplicate") {
       return Response.json(
-        { data: existing, duplicate: true },
+        { data: result.row, duplicate: true },
         { status: 200 },
       );
     }
+    const row = result.row;
     await recordAuditEvent(
       request,
       authorization.user.id,
