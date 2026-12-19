@@ -157,6 +157,7 @@ export async function persistFeedItems(
         author: item.author,
         publishedAt: item.publishedAt,
       },
+      incomingEndpointId: input.endpointId,
       byCanonicalUrl: byUrl.get(item.link) ?? null,
       byExternalGuid: item.guid ? (byGuid.get(item.guid) ?? null) : null,
       recent,
