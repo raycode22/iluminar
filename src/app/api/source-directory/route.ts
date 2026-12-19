@@ -193,6 +193,7 @@ export async function GET(request: Request) {
               return review
                 ? {
                     approvalStatus: review.approvalStatus,
+                    authorizationStatus: review.authorizationStatus,
                     collectionMethod: review.collectionMethod,
                     termsUrl: review.termsUrl,
                     reviewedAt: review.reviewedAt,
