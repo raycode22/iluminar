@@ -1,13 +1,26 @@
-import { and, count, desc, eq, gte, ilike, lte, or, sql } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   contentItems,
   entities,
+  entityRelationships,
   sourceEndpoints,
   storyClusterItems,
   storyClusters,
   storyMatchCandidates,
 } from "@/server/db/schema";
+import { summarizePublisherIndependence } from "@/modules/sources/independence";
 
 export type ArticleListQuery = {
   page: number;
@@ -212,7 +225,14 @@ export async function getRealStory(storyId: string) {
       canonicalUrl: contentItems.canonicalUrl,
       publishedAt: contentItems.publishedAt,
       collectedAt: contentItems.collectedAt,
+      language: contentItems.language,
+      languageSource: contentItems.languageSource,
+      contentMode: contentItems.contentMode,
+      author: contentItems.author,
+      permittedExcerpt: contentItems.permittedExcerpt,
+      publisherId: entities.id,
       publisherName: entities.canonicalName,
+      geographicCoverage: sourceEndpoints.geographicCoverage,
       matchConfidence: storyClusterItems.matchConfidence,
       methodVersion: storyClusterItems.methodVersion,
       inclusionStatus: storyClusterItems.inclusionStatus,
@@ -258,4 +278,50 @@ export async function listReviewCandidates() {
     .where(eq(storyMatchCandidates.decision, "needs_review"))
     .orderBy(desc(storyMatchCandidates.score))
     .limit(100);
+}
+
+export async function getPublisherDiversity() {
+  const publisherRows = await db
+    .selectDistinct({
+      entityId: entities.id,
+      name: entities.canonicalName,
+    })
+    .from(contentItems)
+    .innerJoin(sourceEndpoints, eq(contentItems.endpointId, sourceEndpoints.id))
+    .innerJoin(entities, eq(sourceEndpoints.ownerEntityId, entities.id));
+
+  const relationships = publisherRows.length
+    ? await db
+        .select({
+          id: entityRelationships.id,
+          subjectEntityId: entityRelationships.subjectEntityId,
+          relatedEntityId: entityRelationships.relatedEntityId,
+          relationshipType: entityRelationships.relationshipType,
+          status: entityRelationships.status,
+          validFrom: entityRelationships.validFrom,
+          validTo: entityRelationships.validTo,
+        })
+        .from(entityRelationships)
+        .where(
+          inArray(
+            entityRelationships.subjectEntityId,
+            publisherRows.map((row) => row.entityId),
+          ),
+        )
+    : [];
+
+  const languages = await db
+    .select({
+      language: contentItems.language,
+      count: count(),
+    })
+    .from(contentItems)
+    .groupBy(contentItems.language)
+    .orderBy(desc(count()));
+
+  return {
+    ...summarizePublisherIndependence(publisherRows, relationships),
+    publishers: publisherRows,
+    languages,
+  };
 }
