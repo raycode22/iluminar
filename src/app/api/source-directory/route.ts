@@ -1,9 +1,20 @@
-import { and, asc, count, eq, ilike, inArray, isNull, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNull,
+  or,
+} from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/server/db";
 import {
   entities,
   entitySourceRoles,
+  sourceCollectionPolicyReviews,
   sourceDirectoryEntries,
   sourceEndpoints,
 } from "@/server/db/schema";
@@ -118,6 +129,30 @@ export async function GET(request: Request) {
         .where(where),
     ]);
 
+    const endpointIds = rows.flatMap(({ endpoint }) =>
+      endpoint ? [endpoint.id] : [],
+    );
+    const policyReviews = endpointIds.length
+      ? await db
+          .select()
+          .from(sourceCollectionPolicyReviews)
+          .where(
+            inArray(
+              sourceCollectionPolicyReviews.sourceEndpointId,
+              endpointIds,
+            ),
+          )
+          .orderBy(desc(sourceCollectionPolicyReviews.reviewedAt))
+      : [];
+    const latestPolicyByEndpoint = new Map<
+      string,
+      (typeof policyReviews)[number]
+    >();
+    for (const review of policyReviews) {
+      if (!latestPolicyByEndpoint.has(review.sourceEndpointId)) {
+        latestPolicyByEndpoint.set(review.sourceEndpointId, review);
+      }
+    }
     const entityIds = rows.map(({ entry }) => entry.entityId);
     const roles = entityIds.length
       ? await db
@@ -151,6 +186,19 @@ export async function GET(request: Request) {
               active: endpoint.status === "active" && !endpoint.deactivatedAt,
               termsReviewed: endpoint.termsReviewed,
             }
+          : null,
+        policy: endpoint
+          ? (() => {
+              const review = latestPolicyByEndpoint.get(endpoint.id);
+              return review
+                ? {
+                    approvalStatus: review.approvalStatus,
+                    collectionMethod: review.collectionMethod,
+                    termsUrl: review.termsUrl,
+                    reviewedAt: review.reviewedAt,
+                  }
+                : null;
+            })()
           : null,
         roles: rolesByEntity.get(entry.entityId) ?? [],
       })),
