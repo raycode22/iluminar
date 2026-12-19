@@ -65,4 +65,6 @@ This is a domain outline, not a final schema. Translate it into normalized Postg
 - Make ingestion and job processing idempotent.
 - Keep article text, video/audio, and social content subject to source-specific rights and retention policies. Prefer metadata, links, and legally permitted short excerpts; do not store or republish full protected content without legal basis.
 - Keep personal data minimal; apply retention and deletion rules.
+- Keep synthetic fixtures out of production tables. Demonstration records are TypeScript fixtures in `src/fixtures/`, are rendered only under `/demo`, and are excluded from counts and analytical queries.
+- Distinguish acquisition provenance: live-ingested records, human-curated records, synthetic fixtures, and automated test fixtures are not interchangeable.
 - All schema changes require version-controlled migrations and tests from an empty database.
