@@ -69,7 +69,7 @@ Published assessments must retain scope, effective dates, source evidence, confi
 
 ## Current status
 
-The application includes initial interfaces for story comparison, media landscape, framing, coverage, ownership, and claim evidence, alongside source and ingestion operations. Analytical demonstrations use fictional data. No real publisher classifications, ownership findings, claim verdicts, or coverage-gap alerts are presented as established facts. No production deployment is configured.
+The application includes real-article and story interfaces backed by persisted feed records, plus the media landscape, framing, coverage, ownership, and claim evidence interfaces. Source management, collection-policy review, feed verification, and lease-fenced ingestion operations are implemented. Analytical demonstrations use fictional data and are visibly separated from real records. No real publisher classifications, ownership findings, claim verdicts, or coverage-gap alerts are presented as established facts. No production deployment is configured.
 
 ## Local development and operations
 
@@ -94,3 +94,5 @@ corepack pnpm admin:bootstrap
 The command prompts for an email, display name, and a password of at least 12 characters; password input is hidden. Bootstrap fails if an administrator already exists. Recover an existing administrator with `corepack pnpm admin:reset-password`; this also revokes all of that account’s active sessions. Both operations write audit events and require direct access to the configured database. There is no public initial-registration endpoint.
 
 Ingestion jobs are persisted and can be safely claimed through the authorized `POST /api/ingestion/due` contract. The repository does not configure an autonomous scheduler or worker. Endpoints remain inactive unless separately reviewed and activated; do not start broad or live ingestion without explicit source-policy review.
+
+Sources whose collection policy is unclear or restrictive remain registered and visible in the source registry as "Unavailable: Seeking Authorization". They are not collected. Local operator commands (`operator:review-source-policy`, `operator:approve-source`, `operator:ingest-source`) exist for an explicitly authorized local review workflow; they create no administrator account and record their local provenance.
