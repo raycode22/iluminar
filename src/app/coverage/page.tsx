@@ -97,8 +97,11 @@ export default async function CoveragePage() {
             <dd>0</dd>
           </div>
           <div>
-            <dt>Unclassified articles</dt>
-            <dd>{totalArticles}</dd>
+            <dt>Excluded: not confirmed Philippine-relevant</dt>
+            <dd>
+              Records without a confirmed classification are excluded from these
+              counts and remain reviewable in the article register.
+            </dd>
           </div>
           <div>
             <dt>Sufficiency policy</dt>
