@@ -17,11 +17,19 @@ import {
   parseRssOrAtomWithDiagnostics,
   type FeedParseResult,
 } from "@/modules/ingestion/rss";
-import { evaluateRobotsTxt, parseRobotsTxt } from "@/modules/ingestion/robots";
+import {
+  crawlDelayRemainingMs,
+  evaluateRobotsTxt,
+  parseRobotsTxt,
+} from "@/modules/ingestion/robots";
 import { finishIngestionJob } from "@/modules/ingestion/jobs";
 import { getIngestionWindow } from "@/modules/ingestion/rate-limit";
 import { reserveIngestionRequest } from "@/modules/ingestion/persistent-rate-limit";
 import { persistFeedItems } from "@/modules/articles/persistence";
+import {
+  authorizationBlockReason,
+  validateApprovedScope,
+} from "@/modules/onboarding/scope";
 
 export const ingestionExtractionVersion = "rss-atom-v2";
 
@@ -78,6 +86,7 @@ export function createRequestAuthorizer(endpoint: {
   pollIntervalSeconds: number;
 }) {
   const robotsByOrigin = new Map<string, string>();
+  const lastRequestByOrigin = new Map<string, number>();
   const sourceLimit = Math.max(
     6,
     Math.floor(3600 / endpoint.pollIntervalSeconds) * 2,
@@ -97,11 +106,24 @@ export function createRequestAuthorizer(endpoint: {
     }
   };
 
+  const waitForCrawlDelay = async (origin: string, delay?: number) => {
+    const remaining = crawlDelayRemainingMs(
+      lastRequestByOrigin.get(origin),
+      Date.now(),
+      delay,
+    );
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+    lastRequestByOrigin.set(origin, Date.now());
+  };
+
   return async (target: URL) => {
     await reserveRequest();
     let robotsText = robotsByOrigin.get(target.origin);
     if (robotsText === undefined) {
       const robotsUrl = new URL("/robots.txt", target.origin);
+      await waitForCrawlDelay(target.origin);
       const robotsResponse = await safeFetchFeed(robotsUrl.toString(), {
         timeoutMs: 10_000,
         maxBytes: 500_000,
@@ -140,6 +162,7 @@ export function createRequestAuthorizer(endpoint: {
         decision.reason,
       );
     }
+    await waitForCrawlDelay(target.origin, decision.crawlDelaySeconds);
   };
 }
 
@@ -257,7 +280,16 @@ export async function executeFeedIngestion(input: {
       }
     }
 
-    if (!leaseLost && inputFailure.errorCode !== "PERSISTENT_RATE_LIMITED") {
+    const policyOutcome = new Set([
+      "PERSISTENT_RATE_LIMITED",
+      "SOURCE_POLICY_REVIEW_REQUIRED",
+      "SOURCE_POLICY_SCOPE_REJECTED",
+      "SOURCE_AUTHORIZATION_EXPIRED",
+      "ROBOTS_DISALLOWED",
+      "ROBOTS_MALFORMED",
+      "ROBOTS_UNAVAILABLE",
+    ]).has(inputFailure.errorCode);
+    if (!leaseLost && !policyOutcome) {
       await db
         .update(sourceEndpoints)
         .set({ status: "error" })
@@ -297,7 +329,13 @@ export async function executeFeedIngestion(input: {
   };
 
   const [approvedPolicy] = await db
-    .select({ id: sourceCollectionPolicyReviews.id })
+    .select({
+      id: sourceCollectionPolicyReviews.id,
+      authorizationStatus: sourceCollectionPolicyReviews.authorizationStatus,
+      approvedMetadataFields:
+        sourceCollectionPolicyReviews.approvedMetadataFields,
+      expiresAt: sourceCollectionPolicyReviews.expiresAt,
+    })
     .from(sourceCollectionPolicyReviews)
     .where(
       and(
@@ -306,16 +344,44 @@ export async function executeFeedIngestion(input: {
         eq(sourceCollectionPolicyReviews.collectionMethod, "rss_metadata_only"),
       ),
     )
-    .orderBy(desc(sourceCollectionPolicyReviews.reviewedAt))
+    .orderBy(
+      desc(sourceCollectionPolicyReviews.reviewedAt),
+      desc(sourceCollectionPolicyReviews.createdAt),
+    )
     .limit(1);
-  if (!approvedPolicy) {
+  const authorizationBlock = authorizationBlockReason(
+    approvedPolicy
+      ? {
+          authorizationStatus: approvedPolicy.authorizationStatus,
+          expiresAt: approvedPolicy.expiresAt,
+        }
+      : null,
+  );
+  if (authorizationBlock === "SOURCE_AUTHORIZATION_EXPIRED") {
     return failRun({
-      errorCode: "SOURCE_POLICY_REVIEW_REQUIRED",
+      errorCode: authorizationBlock,
       errorMessage:
-        "An approved metadata-only collection policy review is required before ingestion",
+        "The collection authorization has expired; human review is required",
       retryable: false,
     });
   }
+  if (authorizationBlock || !approvedPolicy) {
+    return failRun({
+      errorCode: "SOURCE_POLICY_REVIEW_REQUIRED",
+      errorMessage:
+        "An approved metadata-only collection authorization is required before ingestion",
+      retryable: false,
+    });
+  }
+  const scope = validateApprovedScope(approvedPolicy.approvedMetadataFields);
+  if (!scope.ok) {
+    return failRun({
+      errorCode: "SOURCE_POLICY_SCOPE_REJECTED",
+      errorMessage: scope.reason,
+      retryable: false,
+    });
+  }
+  const approvedFields = approvedPolicy.approvedMetadataFields;
 
   let authorizeRequest: ReturnType<typeof createRequestAuthorizer>;
   try {
@@ -406,6 +472,7 @@ export async function executeFeedIngestion(input: {
         collectedAt: completedAt,
         extractionVersion: ingestionExtractionVersion,
         policyReviewId: approvedPolicy.id,
+        approvedMetadataFields: approvedFields,
         actorLabel: actor.label,
         actorUserId: actor.userId,
       });
