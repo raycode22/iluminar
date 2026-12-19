@@ -69,7 +69,7 @@ Published assessments must retain scope, effective dates, source evidence, confi
 
 ## Current status
 
-The application includes real-article and story interfaces backed by persisted feed records, plus the media landscape, framing, coverage, ownership, and claim evidence interfaces. Source management, collection-policy review, feed verification, and lease-fenced ingestion operations are implemented. Analytical demonstrations use fictional data and are visibly separated from real records. No real publisher classifications, ownership findings, claim verdicts, or coverage-gap alerts are presented as established facts. No production deployment is configured.
+The application includes real-article and story interfaces backed by persisted feed records, plus the media landscape, framing, coverage, ownership, and claim evidence interfaces. Source management, collection-policy review, feed verification, and lease-fenced ingestion operations are implemented. Analytical demonstrations use fictional data and are visibly separated from real records; they are available only at the explicitly labeled `/demo` route. No real publisher classifications, ownership findings, claim verdicts, or coverage-gap alerts are presented as established facts. No production deployment is configured.
 
 ## Local development and operations
 
@@ -96,3 +96,11 @@ The command prompts for an email, display name, and a password of at least 12 ch
 Ingestion jobs are persisted and can be safely claimed through the authorized `POST /api/ingestion/due` contract. The repository does not configure an autonomous scheduler or worker. Endpoints remain inactive unless separately reviewed and activated; do not start broad or live ingestion without explicit source-policy review.
 
 Sources whose collection policy is unclear or restrictive remain registered and visible in the source registry as "Unavailable: Seeking Authorization". They are not collected. Local operator commands (`operator:review-source-policy`, `operator:approve-source`, `operator:ingest-source`) exist for an explicitly authorized local review workflow; they create no administrator account and record their local provenance.
+
+## Synthetic data policy
+
+- Production-facing pages and queries use persisted records only. When no data exists they show an empty state rather than invented statistics, classifications, or percentages.
+- Synthetic publishers, articles, stories, framing observations, ownership illustrations, and claim examples live in `src/fixtures/` and are labeled as fictional. Their identifiers use `demo-`/`.example` conventions and they are never inserted into the database.
+- Demonstration interfaces are available only under `/demo`. They are not counted in article, story, source, or coverage counts.
+- Deterministic automated fixtures live alongside their tests (`*.test.ts`) and in PostgreSQL integration tests that run against a disposable database.
+- No command seeds fictional records into production tables.
