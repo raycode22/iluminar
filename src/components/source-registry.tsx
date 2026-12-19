@@ -26,6 +26,15 @@ const endpointSchema = z
   })
   .nullable();
 
+const policySchema = z
+  .object({
+    approvalStatus: z.string(),
+    collectionMethod: z.string(),
+    termsUrl: z.string(),
+    reviewedAt: z.string(),
+  })
+  .nullable();
+
 const directoryRowSchema = z.object({
   id: z.string().uuid(),
   entityId: z.string().uuid(),
@@ -39,6 +48,7 @@ const directoryRowSchema = z.object({
   verificationNotes: z.string().nullable(),
   notes: z.string().nullable(),
   endpoint: endpointSchema,
+  policy: policySchema,
   roles: z.array(
     z.object({
       role: sourceRoleSchema,
@@ -462,6 +472,18 @@ export function SourceRegistry() {
                   </td>
                   <td>
                     <span>{endpoint?.active ? "Active" : "Inactive"}</span>
+                    {!endpoint?.active &&
+                    row.policy?.approvalStatus !== "approved" ? (
+                      <span className="badge badge-warning">
+                        Unavailable: Seeking Authorization
+                      </span>
+                    ) : null}
+                    {row.policy ? (
+                      <span className="table-secondary">
+                        Policy: {row.policy.approvalStatus.replaceAll("_", " ")}{" "}
+                        · {row.policy.collectionMethod.replaceAll("_", " ")}
+                      </span>
+                    ) : null}
                     <span className="table-secondary">
                       {endpoint?.validationStatus.replaceAll("_", " ") ??
                         "No feed endpoint"}
