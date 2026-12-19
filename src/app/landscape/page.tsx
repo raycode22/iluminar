@@ -1,12 +1,13 @@
 import { PageIntro, AnalysisPanel } from "@/components/analysis-components";
-import { getMediaLandscape } from "@/modules/sources/landscape";
+import { SourceIntelligence } from "@/components/source-intelligence";
+import { getSourceIntelligence } from "@/modules/sources/intelligence";
 
 export const dynamic = "force-dynamic";
 
 export default async function LandscapePage() {
-  let landscape: Awaited<ReturnType<typeof getMediaLandscape>>;
+  let intelligence: Awaited<ReturnType<typeof getSourceIntelligence>>;
   try {
-    landscape = await getMediaLandscape();
+    intelligence = await getSourceIntelligence();
   } catch {
     return (
       <div className="analysis-page">
@@ -23,19 +24,29 @@ export default async function LandscapePage() {
     );
   }
 
-  const states = [
-    ["Registered directory sources", landscape.registeredSources],
-    ["Verified feeds", landscape.verifiedFeeds],
-    ["Authorized sources", landscape.authorizedSources],
-    ["Active sources", landscape.activeSources],
-    ["Sources with successful ingestion", landscape.ingestedSources],
-    ["Unique publisher outlets", landscape.uniquePublishers],
-    ["Parent publishing groups", landscape.parentGroups],
+  const { summary } = intelligence;
+  const measures = [
+    ["Registered sources", summary.registeredSources],
+    ["Registered publishers", summary.registeredPublishers],
+    [
+      "Publishers with verified identity",
+      summary.publishersWithVerifiedIdentity,
+    ],
+    ["Publishers with active ingestion", summary.publishersWithActiveIngestion],
+    [
+      "Publishers with collected articles",
+      summary.publishersWithCollectedArticles,
+    ],
+    [
+      "Publishers with unique contributions",
+      summary.publishersWithUniqueContributions,
+    ],
+    ["Verified parent organizations", summary.verifiedParentOrganizations],
     [
       "Confirmed independent publishers",
-      landscape.confirmedIndependentPublishers,
+      summary.confirmedIndependentPublishers,
     ],
-    ["Publishers with unknown ownership", landscape.unknownOwnershipPublishers],
+    ["Publishers with unknown ownership", summary.unknownOwnershipPublishers],
   ] as const;
 
   return (
@@ -46,102 +57,55 @@ export default async function LandscapePage() {
         description="Registered, verified, authorized, active, and ingested are separate states. Directory registration is not authorization, and a verified feed is not permission to collect."
       />
       <AnalysisPanel
-        title="Source state summary"
-        description="Counts are derived from persisted records only."
+        title="Publisher and source measures"
+        description="Every measure has an explicit unit. Independent publishers are counted only from verified relationships."
       >
         <dl className="coverage-count-list">
-          {states.map(([label, value]) => (
+          {measures.map(([label, value]) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>{value}</dd>
             </div>
           ))}
-          <div>
-            <dt>Verified geographic metadata</dt>
-            <dd>{landscape.regionalSources} source(s)</dd>
-          </div>
-          <div>
-            <dt>Languages recorded on endpoints</dt>
-            <dd>{landscape.languages.join(", ") || "None"}</dd>
-          </div>
         </dl>
         <p className="method-note">
-          A publisher group counts once. Several outlets under one documented
-          parent are not treated as independent, and independence is only
-          counted when evidence explicitly asserts it.
+          Multi-feed and provider observations are not independent publishers.
+          Syndication is not treated as common ownership, and this monitored set
+          is not representative of all Philippine media.
         </p>
-        {landscape.multiOutletGroups.length > 0 ? (
-          <ul className="story-list">
-            {landscape.multiOutletGroups.map((group) => (
-              <li key={group.groupId}>
-                Shared group: {group.members.join(", ")}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="table-secondary">
-            No multi-outlet publisher groups are documented for the observed
-            sources.
-          </p>
-        )}
       </AnalysisPanel>
-
       <AnalysisPanel
-        title="Source states"
-        description="Authorization reflects the latest recorded policy decision."
+        title="Source ingestion health"
+        description="Health, verification, authorization, metadata completeness, attribution, duplicates, and relevance by source."
       >
-        <div
-          className="table-scroll-region"
-          role="region"
-          aria-label="Source states"
-          tabIndex={0}
-        >
-          <table className="table table-zebra data-table">
-            <thead>
-              <tr>
-                <th scope="col">Publisher / endpoint</th>
-                <th scope="col">Feed</th>
-                <th scope="col">Authorization</th>
-                <th scope="col">Active</th>
-                <th scope="col">Articles</th>
-                <th scope="col">Language / geography</th>
-              </tr>
-            </thead>
-            <tbody>
-              {landscape.rows.map((row) => (
-                <tr key={row.endpointId}>
-                  <th scope="row">
-                    {row.publisherName}
-                    <span className="table-secondary break-all">
-                      {row.feedUrl}
-                    </span>
-                  </th>
-                  <td>{row.feedVerificationStatus.replaceAll("_", " ")}</td>
-                  <td>
-                    {row.authorizationStatus?.replaceAll("_", " ") ??
-                      "Not reviewed"}
-                    <span className="table-secondary">
-                      Approval: {row.approvalStatus ?? "none"}
-                    </span>
-                  </td>
-                  <td>
-                    {row.endpointStatus === "active" && !row.deactivatedAt
-                      ? "Active"
-                      : row.endpointStatus}
-                  </td>
-                  <td>{row.articleCount}</td>
-                  <td>
-                    {row.language ?? "Not verified"}
-                    <span className="table-secondary">
-                      {row.geographicCoverage.join(", ") ||
-                        "Geography not verified"}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SourceIntelligence
+          rows={intelligence.rows.map((row) => ({
+            endpointId: row.endpointId,
+            publisherName: row.publisherName,
+            channel: row.channel,
+            feedVerificationStatus: row.feedVerificationStatus,
+            active: row.active,
+            authorizationStatus: row.authorizationStatus,
+            lastSuccessfulCollection:
+              row.lastSuccessfulCollection instanceof Date
+                ? row.lastSuccessfulCollection.toISOString()
+                : row.lastSuccessfulCollection,
+            latestRunStatus: row.latestRunStatus,
+            failureReason: row.failureReason,
+            health: row.health,
+            metadata: {
+              score: row.metadata.score,
+              missing: row.metadata.missing,
+              denominator: row.metadata.denominator,
+            },
+            attributionCompleteness: row.attributionCompleteness,
+            relevance: row.relevance,
+            duplicateRate: row.duplicateRate,
+            unresolvedRecords: row.unresolvedRecords,
+            geographicFocus: row.geographicFocus,
+            language: row.language,
+          }))}
+        />
       </AnalysisPanel>
     </div>
   );
