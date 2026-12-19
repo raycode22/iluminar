@@ -3,7 +3,7 @@ export async function GET() {
     openapi: "3.1.0",
     info: {
       title: "Iluminar API",
-      version: "0.5.0",
+      version: "0.6.0",
       description:
         "Local-first Philippine news intelligence API. Mutations require a secure database-backed session and role permission. Synthetic demonstration records are separate from persisted data.",
     },
@@ -20,6 +20,57 @@ export async function GET() {
       "/api/stories": {
         get: {
           responses: { "200": { description: "Paginated story clusters" } },
+        },
+      },
+      "/api/stories/{storyId}": {
+        get: {
+          description:
+            "Returns one story with its article memberships and publisher count.",
+          responses: {
+            "200": { description: "Story with member articles" },
+            "404": { description: "Story not found" },
+          },
+        },
+      },
+      "/api/articles": {
+        get: {
+          description:
+            "Returns paginated real ingested article records with source facets. Synthetic fixtures are excluded.",
+          responses: {
+            "200": { description: "Paginated ingested articles" },
+            "400": { description: "Invalid filter or pagination parameter" },
+          },
+        },
+      },
+      "/api/articles/{articleId}": {
+        get: {
+          description:
+            "Returns one ingested article with provenance, revisions, and duplicate decisions.",
+          responses: {
+            "200": { description: "Article record" },
+            "404": { description: "Article not found" },
+          },
+        },
+      },
+      "/api/ingestion/runs": {
+        get: {
+          description:
+            "Returns recent ingestion runs. Requires an authenticated content.read permission.",
+          responses: {
+            "200": { description: "Recent ingestion runs" },
+            "401": { description: "Authentication required" },
+          },
+        },
+      },
+      "/api/ingestion/jobs/{jobId}/retry": {
+        post: {
+          description:
+            "Re-queues an eligible failed ingestion job. Requires ingestion.run permission.",
+          responses: {
+            "200": { description: "Job re-queued" },
+            "401": { description: "Authentication required" },
+            "409": { description: "Job is not retry-eligible" },
+          },
         },
       },
       "/api/ingestion/sources": {
