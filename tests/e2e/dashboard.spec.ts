@@ -247,6 +247,14 @@ test("every protected mutation route rejects unauthenticated requests", async ({
       method: "POST",
       path: "/api/articles/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/relevance-review",
     },
+    {
+      method: "POST",
+      path: "/api/sources/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/metadata",
+    },
+    {
+      method: "POST",
+      path: "/api/relationships/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/review",
+    },
     { method: "POST", path: "/api/ingestion/due" },
     {
       method: "POST",
@@ -296,6 +304,13 @@ test("ingestion operations require authentication", async ({ request }) => {
     "/api/ingestion/runs",
     "/api/onboarding",
     "/api/providers",
+    "/api/sources/intelligence",
+    "/api/articles/relevance-reviews",
+    "/api/sources/intelligence",
+    "/api/relationships",
+    "/api/ingestion/rejected",
+    "/api/admin/audit",
+    "/api/sources/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/metadata",
     "/api/onboarding/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
   ]) {
     const response = await request.get(path);
@@ -471,13 +486,13 @@ test("media landscape distinguishes registered, verified, authorized, and indepe
     page.getByRole("heading", { name: "Media landscape", level: 2 }),
   ).toBeVisible();
   for (const label of [
-    "Registered directory sources",
-    "Verified feeds",
-    "Authorized sources",
-    "Active sources",
-    "Sources with successful ingestion",
-    "Unique publisher outlets",
-    "Parent publishing groups",
+    "Registered sources",
+    "Registered publishers",
+    "Publishers with verified identity",
+    "Publishers with active ingestion",
+    "Publishers with collected articles",
+    "Publishers with unique contributions",
+    "Verified parent organizations",
     "Confirmed independent publishers",
     "Publishers with unknown ownership",
   ]) {
