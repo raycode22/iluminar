@@ -16,8 +16,10 @@ test("dashboard renders synthetic data and a theme toggle", async ({
     "href",
     /\/favicon\.ico/,
   );
-  await expect(page.getByText("Demonstration data")).toBeVisible();
-  await expect(page.getByText("Monitored stories")).toBeVisible();
+  await expect(page.getByText("Real records only")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Latest articles", level: 2 }).first(),
+  ).toBeVisible();
   await expect(page.locator("nav .nav-icon")).toHaveCount(11);
   await expect(page.locator("nav .nav-icon").first()).toHaveAttribute(
     "src",
@@ -69,7 +71,7 @@ test("dashboard remains usable at mobile viewport", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByRole("navigation")).toBeVisible();
-  await expect(page.getByText("Observed items")).toBeVisible();
+  await expect(page.getByText("Real records only")).toBeVisible();
   const documentWidth = await page.evaluate(
     () => document.documentElement.scrollWidth,
   );
@@ -82,7 +84,7 @@ test("dashboard remains usable at mobile viewport", async ({ page }) => {
 test("media landscape filters synthetic sources and paginates", async ({
   page,
 }) => {
-  await page.goto("/landscape");
+  await page.goto("/demo/landscape");
 
   await expect(page.getByText("Synthetic demonstration")).toBeVisible();
   await expect(
@@ -124,46 +126,44 @@ test("source registry exposes searchable directory and verification state", asyn
   ).toBeVisible();
 });
 
-test("analytical routes disclose synthetic data and unresolved methods", async ({
+test("analytical routes show empty states while demo views remain explicit", async ({
   page,
 }) => {
+  for (const path of ["/framing", "/ownership", "/claims", "/landscape"]) {
+    await page.goto(path);
+    await expect(
+      page.getByText("No assessed records", { exact: true }).first(),
+    ).toBeVisible();
+  }
+
   await page.goto("/coverage");
   await expect(
-    page.getByRole("heading", { name: "Coverage share and gap monitoring" }),
+    page.getByRole("heading", { name: "Observed sample summary" }),
   ).toBeVisible();
+  await expect(page.getByText("Not configured")).toBeVisible();
+
+  await page.goto("/demo/coverage");
   await expect(
     page.getByText("Percentage display remains disabled").first(),
   ).toBeVisible();
-  await expect(
-    page.getByText("Establishment Coverage Gap · not configured").first(),
-  ).toBeVisible();
 
-  await page.goto("/stories");
-  await expect(page.getByText("Coverage timeline").first()).toBeVisible();
-
-  await page.goto("/framing");
-  await expect(
-    page.getByRole("heading", {
-      name: "Headline and framing matrix",
-      level: 2,
-    }),
-  ).toBeVisible();
+  await page.goto("/demo/framing");
   await expect(
     page.getByText(
       "Difference in emphasis only; absence is not evidence of intent.",
     ),
   ).toBeVisible();
 
-  await page.goto("/ownership");
+  await page.goto("/demo/ownership");
   await expect(
     page.getByText("Not assessed — synthetic illustration only"),
   ).toBeVisible();
 
-  await page.goto("/claims");
+  await page.goto("/demo/claims");
   await expect(page.getByText("Assessment: Unresolved")).toBeVisible();
-  await expect(
-    page.getByText("Synthetic fixture; not human-reviewed"),
-  ).toBeVisible();
+
+  await page.goto("/demo/stories");
+  await expect(page.getByText("Coverage timeline").first()).toBeVisible();
 });
 
 test("protected editorial API rejects unauthenticated mutations", async ({
@@ -331,7 +331,7 @@ test("real article registry shows empty and populated states separately from syn
 
   await page.goto("/articles");
   await expect(
-    page.getByRole("heading", { name: "Latest articles", level: 2 }),
+    page.getByRole("heading", { name: "Latest articles", level: 2 }).first(),
   ).toBeVisible();
   await expect(
     page.getByText(
@@ -379,6 +379,9 @@ test("story page separates real ingested stories from the synthetic demonstratio
   await expect(
     page.getByRole("heading", { name: "Ingested stories" }),
   ).toBeVisible();
+  await expect(page.getByText("Synthetic demonstration")).toHaveCount(0);
+
+  await page.goto("/demo/stories");
   await expect(
     page.getByRole("region", { name: "Synthetic story demonstration" }),
   ).toBeVisible();
