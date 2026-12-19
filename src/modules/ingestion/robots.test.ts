@@ -94,6 +94,27 @@ describe("robots.txt evaluation", () => {
     );
   });
 
+  it("supports Crawl-delay and takes the strictest matching value", () => {
+    expect(
+      evaluateRobotsTxt(
+        "User-agent: *\nCrawl-delay: 5\nDisallow: /private",
+        "https://example.com/feed",
+      ),
+    ).toEqual({ allowed: true, crawlDelaySeconds: 5 });
+    expect(
+      evaluateRobotsTxt(
+        "User-agent: *\nCrawl-delay: 2\nUser-agent: Iluminar-News-Intelligence\nCrawl-delay: 10",
+        "https://example.com/feed",
+      ),
+    ).toEqual({ allowed: true, crawlDelaySeconds: 10 });
+    expect(
+      evaluateRobotsTxt(
+        "User-agent: *\nCrawl-delay: ten",
+        "https://example.com/feed",
+      ),
+    ).toMatchObject({ allowed: false, malformed: true });
+  });
+
   it("fails closed for malformed rules and unsupported extensions", () => {
     expect(parseRobotsTxt("Disallow: /private").ok).toBe(false);
     expect(
@@ -104,7 +125,7 @@ describe("robots.txt evaluation", () => {
     ).toMatchObject({ allowed: false, malformed: true });
     expect(
       evaluateRobotsTxt(
-        "User-agent: *\nCrawl-delay: 5\nDisallow: /private",
+        "User-agent: *\nRequest-rate: 1/5\nDisallow: /private",
         "https://example.com/feed",
       ),
     ).toMatchObject({ allowed: false, malformed: true });
