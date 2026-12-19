@@ -195,6 +195,42 @@ export const claimAssessmentOutcomeEnum = pgEnum("claim_assessment_outcome", [
   "insufficient_evidence",
 ]);
 
+export const collectionPolicyMethodEnum = pgEnum("collection_policy_method", [
+  "rss_metadata_only",
+  "prohibited",
+  "unclear",
+]);
+
+export const collectionPolicyApprovalEnum = pgEnum(
+  "collection_policy_approval",
+  ["approved", "rejected", "pending"],
+);
+
+export const sourceActivationStateEnum = pgEnum("source_activation_state", [
+  "active",
+  "inactive",
+  "suspended",
+]);
+
+export const duplicateDecisionEnum = pgEnum("duplicate_decision", [
+  "exact_duplicate",
+  "same_canonical_article",
+  "updated_article",
+  "near_duplicate",
+  "separate_reporting",
+]);
+
+export const storyMatchDecisionEnum = pgEnum("story_match_decision", [
+  "auto_assigned",
+  "needs_review",
+  "rejected",
+]);
+
+export const storyInclusionReviewStatusEnum = pgEnum(
+  "story_inclusion_review_status",
+  ["automatic", "needs_review", "reviewed", "rejected"],
+);
+
 export const entities = pgTable(
   "entities",
   {
@@ -436,11 +472,35 @@ export const contentItems = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
+    ingestionRunId: uuid("ingestion_run_id").references(
+      () => ingestionRuns.id,
+      { onDelete: "set null" },
+    ),
+    externalGuid: varchar("external_guid", { length: 1000 }),
+    imageUrl: text("image_url"),
+    category: varchar("category", { length: 200 }),
+    acquisitionMethod: varchar("acquisition_method", { length: 100 })
+      .notNull()
+      .default("rss_atom"),
+    provenance: jsonb("provenance")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
   },
   (table) => [
     uniqueIndex("content_items_canonical_url_idx").on(table.canonicalUrl),
     uniqueIndex("content_items_fingerprint_idx").on(table.fingerprint),
+    uniqueIndex("content_items_endpoint_guid_idx").on(
+      table.endpointId,
+      table.externalGuid,
+    ),
     index("content_items_published_idx").on(table.publishedAt),
+    index("content_items_endpoint_idx").on(table.endpointId),
+    index("content_items_endpoint_published_idx").on(
+      table.endpointId,
+      table.publishedAt,
+    ),
   ],
 );
 
@@ -454,6 +514,16 @@ export const storyClusters = pgTable("story_clusters", {
   startedAt: timestamp("started_at", { withTimezone: true }),
   endedAt: timestamp("ended_at", { withTimezone: true }),
   reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+  methodVersion: varchar("method_version", { length: 80 })
+    .notNull()
+    .default("manual-v1"),
+  origin: varchar("origin", { length: 40 }).notNull().default("manual"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
 });
 
 export const storyClusterItems = pgTable(
@@ -469,10 +539,19 @@ export const storyClusterItems = pgTable(
     methodVersion: varchar("method_version", { length: 80 }).notNull(),
     inclusionStatus: varchar("inclusion_status", { length: 40 }).notNull(),
     rationale: text("rationale"),
+    reviewStatus: storyInclusionReviewStatusEnum("review_status")
+      .notNull()
+      .default("automatic"),
+    assignedAt: timestamp("assigned_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     uniqueIndex("story_cluster_items_pk").on(
       table.storyClusterId,
+      table.contentItemId,
+    ),
+    uniqueIndex("story_cluster_items_content_unique_idx").on(
       table.contentItemId,
     ),
   ],
@@ -511,8 +590,19 @@ export const contentItemRevisions = pgTable(
       .$type<Record<string, unknown>>()
       .notNull()
       .default({}),
+    canonicalUrl: text("canonical_url"),
+    fingerprint: varchar("fingerprint", { length: 128 }),
+    author: varchar("author", { length: 300 }),
+    language: varchar("language", { length: 40 }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    changeType: varchar("change_type", { length: 60 })
+      .notNull()
+      .default("metadata_update"),
   },
-  (table) => [index("content_item_revisions_item_idx").on(table.contentItemId)],
+  (table) => [
+    index("content_item_revisions_item_idx").on(table.contentItemId),
+    index("content_item_revisions_observed_idx").on(table.observedAt),
+  ],
 );
 
 export const ingestionRuns = pgTable(
@@ -534,6 +624,7 @@ export const ingestionRuns = pgTable(
     itemsSeen: integer("items_seen").notNull().default(0),
     itemsCreated: integer("items_created").notNull().default(0),
     itemsUpdated: integer("items_updated").notNull().default(0),
+    itemsRejected: integer("items_rejected").notNull().default(0),
     duplicatesFound: integer("duplicates_found").notNull().default(0),
     errorCode: varchar("error_code", { length: 100 }),
     errorMessage: text("error_message"),
@@ -571,6 +662,12 @@ export const storyClusterCorrections = pgTable(
     reviewerState: reviewStatusEnum("reviewer_state")
       .notNull()
       .default("under_review"),
+    targetStoryClusterId: uuid("target_story_cluster_id").references(
+      () => storyClusters.id,
+      { onDelete: "set null" },
+    ),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    appliedByLabel: varchar("applied_by_label", { length: 200 }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1374,5 +1471,169 @@ export const claimAssessmentEvidence = pgTable(
       "claim_assessment_evidence_confidence_check",
       sql`${table.confidence} IS NULL OR (${table.confidence} BETWEEN 0 AND 100)`,
     ),
+  ],
+);
+
+export const sourceCollectionPolicyReviews = pgTable(
+  "source_collection_policy_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceEndpointId: uuid("source_endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    termsUrl: text("terms_url").notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }).notNull(),
+    reviewedByLabel: varchar("reviewed_by_label", { length: 200 }).notNull(),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    collectionMethod: collectionPolicyMethodEnum("collection_method").notNull(),
+    approvalStatus: collectionPolicyApprovalEnum("approval_status").notNull(),
+    restrictions: jsonb("restrictions").$type<string[]>().notNull().default([]),
+    unresolvedQuestions: text("unresolved_questions"),
+    evidenceNotes: text("evidence_notes"),
+    methodVersion: varchar("method_version", { length: 80 })
+      .notNull()
+      .default("manual-policy-review-v1"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("source_policy_reviews_endpoint_idx").on(table.sourceEndpointId),
+    index("source_policy_reviews_approval_idx").on(table.approvalStatus),
+  ],
+);
+
+export const sourceActivationHistory = pgTable(
+  "source_activation_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sourceEndpointId: uuid("source_endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    previousState: sourceActivationStateEnum("previous_state").notNull(),
+    nextState: sourceActivationStateEnum("next_state").notNull(),
+    reason: text("reason").notNull(),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewerLabel: varchar("reviewer_label", { length: 200 }).notNull(),
+    policyReviewId: uuid("policy_review_id").references(
+      () => sourceCollectionPolicyReviews.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("source_activation_history_endpoint_idx").on(table.sourceEndpointId),
+    index("source_activation_history_created_idx").on(table.createdAt),
+  ],
+);
+
+export const ingestionDuplicateDecisions = pgTable(
+  "ingestion_duplicate_decisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    endpointId: uuid("endpoint_id")
+      .notNull()
+      .references(() => sourceEndpoints.id, { onDelete: "cascade" }),
+    ingestionRunId: uuid("ingestion_run_id").references(
+      () => ingestionRuns.id,
+      { onDelete: "set null" },
+    ),
+    contentItemId: uuid("content_item_id").references(() => contentItems.id, {
+      onDelete: "set null",
+    }),
+    incomingCanonicalUrl: text("incoming_canonical_url").notNull(),
+    incomingTitle: text("incoming_title").notNull(),
+    decision: duplicateDecisionEnum("decision").notNull(),
+    similarity: integer("similarity"),
+    methodVersion: varchar("method_version", { length: 80 }).notNull(),
+    rationale: text("rationale"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("ingestion_duplicate_endpoint_idx").on(table.endpointId),
+    index("ingestion_duplicate_run_idx").on(table.ingestionRunId),
+    index("ingestion_duplicate_item_idx").on(table.contentItemId),
+    index("ingestion_duplicate_decision_idx").on(table.decision),
+    check(
+      "ingestion_duplicate_similarity_check",
+      sql`${table.similarity} IS NULL OR (${table.similarity} BETWEEN 0 AND 100)`,
+    ),
+  ],
+);
+
+export const storyMatchCandidates = pgTable(
+  "story_match_candidates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    candidateStoryId: uuid("candidate_story_id")
+      .notNull()
+      .references(() => storyClusters.id, { onDelete: "cascade" }),
+    score: integer("score").notNull(),
+    signals: jsonb("signals")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    decision: storyMatchDecisionEnum("decision").notNull(),
+    methodVersion: varchar("method_version", { length: 80 }).notNull(),
+    rationale: text("rationale"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("story_match_candidates_unique_idx").on(
+      table.contentItemId,
+      table.candidateStoryId,
+      table.methodVersion,
+    ),
+    index("story_match_candidates_story_idx").on(table.candidateStoryId),
+    index("story_match_candidates_decision_idx").on(table.decision),
+    check(
+      "story_match_candidates_score_check",
+      sql`${table.score} BETWEEN 0 AND 100`,
+    ),
+  ],
+);
+
+export const storyClusterRevisions = pgTable(
+  "story_cluster_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    storyClusterId: uuid("story_cluster_id")
+      .notNull()
+      .references(() => storyClusters.id, { onDelete: "cascade" }),
+    action: varchar("action", { length: 60 }).notNull(),
+    previousValues: jsonb("previous_values")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    nextValues: jsonb("next_values")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    actorUserId: uuid("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    actorLabel: varchar("actor_label", { length: 200 }).notNull(),
+    rationale: text("rationale"),
+    methodVersion: varchar("method_version", { length: 80 }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("story_cluster_revisions_story_idx").on(table.storyClusterId),
+    index("story_cluster_revisions_created_idx").on(table.createdAt),
   ],
 );
