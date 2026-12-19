@@ -11,7 +11,9 @@ import { FluentIcon } from "@/components/fluent-icon";
 
 const navItems = [
   { label: "Dashboard", href: "/", icon: "home" },
+  { label: "Articles", href: "/articles", icon: "stories" },
   { label: "Stories", href: "/stories", icon: "stories" },
+  { label: "Operations", href: "/operations", icon: "settings" },
   { label: "Sources", href: "/sources", icon: "sources" },
   { label: "Media Landscape", href: "/landscape", icon: "landscape" },
   { label: "Coverage", href: "/coverage", icon: "coverage" },
@@ -23,7 +25,9 @@ const navItems = [
 
 const pageTitles: Record<string, string> = {
   "/": "Today's overview",
+  "/articles": "Latest ingested articles",
   "/stories": "Story coverage comparison",
+  "/operations": "Ingestion operations",
   "/sources": "Source registry",
   "/landscape": "Media Landscape",
   "/coverage": "Coverage analysis",
