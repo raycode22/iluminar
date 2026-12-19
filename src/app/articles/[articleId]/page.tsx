@@ -4,11 +4,13 @@ import { z } from "zod";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
+  articleRelevanceReviews,
   contentItemRevisions,
   ingestionDuplicateDecisions,
 } from "@/server/db/schema";
 import { getRealArticle } from "@/modules/articles/queries";
 import { AnalysisPanel, PageIntro } from "@/components/analysis-components";
+import { RelevanceReviewControls } from "@/components/relevance-review-controls";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +68,7 @@ export default async function ArticleDetailPage({
   }
   if (!row) notFound();
 
-  const [revisions, duplicateDecisions] = await Promise.all([
+  const [revisions, duplicateDecisions, relevanceReviews] = await Promise.all([
     db
       .select()
       .from(contentItemRevisions)
@@ -78,6 +80,12 @@ export default async function ArticleDetailPage({
       .from(ingestionDuplicateDecisions)
       .where(eq(ingestionDuplicateDecisions.contentItemId, row.article.id))
       .orderBy(desc(ingestionDuplicateDecisions.createdAt))
+      .limit(50),
+    db
+      .select()
+      .from(articleRelevanceReviews)
+      .where(eq(articleRelevanceReviews.contentItemId, row.article.id))
+      .orderBy(desc(articleRelevanceReviews.reviewedAt))
       .limit(50),
   ]);
   const articleLink = safeHttpUrl(row.article.canonicalUrl);
@@ -199,6 +207,62 @@ export default async function ArticleDetailPage({
             ))}
           </ul>
         )}
+      </AnalysisPanel>
+
+      <AnalysisPanel
+        title="Philippine relevance"
+        description="Rule-based classification with versioned evidence, separate from human review."
+      >
+        <dl className="coverage-count-list">
+          <div>
+            <dt>Classification</dt>
+            <dd>{row.article.relevanceClassification ?? "Not assessed"}</dd>
+          </div>
+          <div>
+            <dt>Confidence</dt>
+            <dd>{row.article.relevanceConfidence ?? "Not scored"}</dd>
+          </div>
+          <div>
+            <dt>Classifier version</dt>
+            <dd>{row.article.relevanceClassifierVersion ?? "Not assessed"}</dd>
+          </div>
+        </dl>
+        {row.article.relevanceEvidence.length > 0 ? (
+          <ul className="story-list">
+            {row.article.relevanceEvidence.map((entry, index) => (
+              <li key={index}>
+                {String(entry.signal ?? "evidence")}
+                {entry.detail ? `: ${String(entry.detail)}` : ""}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No classifier evidence is recorded.</p>
+        )}
+        <h4>Review decisions</h4>
+        {relevanceReviews.length === 0 ? (
+          <p>No human review has been recorded.</p>
+        ) : (
+          <ul className="story-list">
+            {relevanceReviews.map((review) => (
+              <li key={review.id}>
+                <strong>
+                  {review.nextClassification.replaceAll("_", " ")}
+                </strong>{" "}
+                · from {review.previousClassification ?? "unassessed"} ·{" "}
+                {format(review.reviewedAt)}
+                <p className="table-secondary">
+                  {review.rationale} · method {review.methodologyVersion} ·{" "}
+                  {review.reviewerLabel}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <RelevanceReviewControls
+          articleId={row.article.id}
+          currentClassification={row.article.relevanceClassification}
+        />
       </AnalysisPanel>
 
       <AnalysisPanel
