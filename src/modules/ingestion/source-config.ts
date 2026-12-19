@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { canonicalizeArticleUrl } from "@/modules/ingestion/url";
 
 export const sourceFeedConfigSchema = z.object({
   ownerEntityId: z.string().uuid(),
@@ -24,10 +23,31 @@ export const sourceFeedConfigSchema = z.object({
 
 export type SourceFeedConfig = z.infer<typeof sourceFeedConfigSchema>;
 
+export function normalizeFeedEndpointUrl(value: string): string {
+  const url = new URL(value.trim());
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw new Error("Only HTTP and HTTPS feed endpoints are supported");
+  }
+  if (url.username || url.password) {
+    throw new Error("Feed endpoints must not contain credentials");
+  }
+  url.hostname = url.hostname.toLowerCase();
+  url.hash = "";
+  if (
+    (url.protocol === "https:" && url.port === "443") ||
+    (url.protocol === "http:" && url.port === "80")
+  ) {
+    url.port = "";
+  }
+  return url.toString();
+}
+
 export function normalizeSourceFeedConfig(input: unknown): SourceFeedConfig {
   const parsed = sourceFeedConfigSchema.parse(input);
   return {
     ...parsed,
-    url: canonicalizeArticleUrl(parsed.url),
+    // Feed paths are significant; unlike article URLs, a trailing slash must be
+    // preserved because some servers return different responses for each form.
+    url: normalizeFeedEndpointUrl(parsed.url),
   };
 }
