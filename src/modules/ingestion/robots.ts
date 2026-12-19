@@ -6,17 +6,14 @@ type RobotsRule = {
 type RobotsGroup = {
   userAgents: string[];
   rules: RobotsRule[];
+  crawlDelaySeconds: number | null;
 };
 
-const unsupportedExtensions = new Set([
-  "clean-param",
-  "crawl-delay",
-  "host",
-  "request-rate",
-]);
+const unsupportedExtensions = new Set(["clean-param", "host", "request-rate"]);
 
 export type RobotsDecision =
-  { allowed: true } | { allowed: false; reason: string; malformed?: boolean };
+  | { allowed: true; crawlDelaySeconds?: number }
+  | { allowed: false; reason: string; malformed?: boolean };
 
 export type RobotsParseResult =
   { ok: true; groups: RobotsGroup[] } | { ok: false; reason: string };
@@ -57,7 +54,7 @@ export function parseRobotsTxt(robotsText: string): RobotsParseResult {
         };
       }
       if (!currentGroup || currentGroup.rules.length > 0) {
-        currentGroup = { userAgents: [], rules: [] };
+        currentGroup = { userAgents: [], rules: [], crawlDelaySeconds: null };
         groups.push(currentGroup);
       }
       currentGroup.userAgents.push(value.toLowerCase());
@@ -72,6 +69,24 @@ export function parseRobotsTxt(robotsText: string): RobotsParseResult {
         };
       }
       currentGroup.rules.push({ directive: field, pattern: value });
+      continue;
+    }
+
+    if (field === "crawl-delay") {
+      if (!currentGroup) {
+        return {
+          ok: false,
+          reason: "robots.txt has crawl-delay outside a user-agent group",
+        };
+      }
+      const delay = Number(value);
+      if (!Number.isFinite(delay) || delay < 0 || delay > 86_400) {
+        return { ok: false, reason: "robots.txt has an invalid crawl-delay" };
+      }
+      currentGroup.crawlDelaySeconds = Math.max(
+        currentGroup.crawlDelaySeconds ?? 0,
+        delay,
+      );
       continue;
     }
 
@@ -123,7 +138,7 @@ function ruleSpecificity(pattern: string): number {
 function applicableRules(
   groups: RobotsGroup[],
   userAgent: string,
-): RobotsRule[] {
+): { rules: RobotsRule[]; crawlDelaySeconds: number | null } {
   const productToken = userAgent.toLowerCase().split(/[ /]/, 1)[0];
   const specificGroups: Array<{ group: RobotsGroup; length: number }> = [];
   const wildcardGroups: RobotsGroup[] = [];
@@ -142,11 +157,26 @@ function applicableRules(
     const longestMatch = Math.max(
       ...specificGroups.map(({ length }) => length),
     );
-    return specificGroups
-      .filter(({ length }) => length === longestMatch)
-      .flatMap(({ group }) => group.rules);
+    return combineGroups(
+      specificGroups
+        .filter(({ length }) => length === longestMatch)
+        .map(({ group }) => group),
+    );
   }
-  return wildcardGroups.flatMap((group) => group.rules);
+  return combineGroups(wildcardGroups);
+}
+
+function combineGroups(groups: RobotsGroup[]): {
+  rules: RobotsRule[];
+  crawlDelaySeconds: number | null;
+} {
+  const delays = groups.flatMap((group) =>
+    group.crawlDelaySeconds === null ? [] : [group.crawlDelaySeconds],
+  );
+  return {
+    rules: groups.flatMap((group) => group.rules),
+    crawlDelaySeconds: delays.length > 0 ? Math.max(...delays) : null,
+  };
 }
 
 export function evaluateRobotsTxt(
@@ -161,7 +191,8 @@ export function evaluateRobotsTxt(
 
   const target = new URL(feedUrl);
   const path = `${target.pathname}${target.search}`;
-  const matchingRules = applicableRules(parsed.groups, userAgent)
+  const applicable = applicableRules(parsed.groups, userAgent);
+  const matchingRules = applicable.rules
     .filter(({ pattern }) => ruleMatches(pattern, path))
     .sort((left, right) => {
       const difference =
@@ -173,10 +204,21 @@ export function evaluateRobotsTxt(
   const mostSpecific = matchingRules[0];
 
   if (!mostSpecific || mostSpecific.directive === "allow") {
-    return { allowed: true };
+    return applicable.crawlDelaySeconds === null
+      ? { allowed: true }
+      : { allowed: true, crawlDelaySeconds: applicable.crawlDelaySeconds };
   }
   return {
     allowed: false,
     reason: `Feed path is disallowed by robots.txt rule ${mostSpecific.pattern}`,
   };
+}
+
+export function crawlDelayRemainingMs(
+  lastRequestAt: number | undefined,
+  now: number,
+  crawlDelaySeconds: number | undefined,
+): number {
+  if (!lastRequestAt || !crawlDelaySeconds) return 0;
+  return Math.max(0, lastRequestAt + crawlDelaySeconds * 1000 - now);
 }
