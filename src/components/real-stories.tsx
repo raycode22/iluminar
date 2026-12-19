@@ -64,7 +64,9 @@ export async function RealStories() {
                 latestPublished,
               }) => (
                 <li key={story.id} id={story.id}>
-                  <strong>{story.title}</strong>
+                  <Link href={`/stories/${story.id}`}>
+                    <strong>{story.title}</strong>
+                  </Link>
                   <p className="table-secondary">
                     {itemCount} items · {publisherCount} publisher endpoints ·
                     method {story.methodVersion} · review {story.reviewStatus}
