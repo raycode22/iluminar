@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { SourceMetadataVerification } from "@/components/source-metadata-verification";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
@@ -716,6 +717,10 @@ export function SourceDirectoryDetail({ entryId }: { entryId: string }) {
           <p>No application verification attempts recorded.</p>
         )}
       </section>
+
+      {record.endpoint ? (
+        <SourceMetadataVerification endpointId={record.endpoint.id} />
+      ) : null}
 
       <details>
         <summary>Original CSV row</summary>
