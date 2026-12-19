@@ -291,6 +291,7 @@ test("ingestion operations require authentication", async ({ request }) => {
     "/api/ingestion/sources",
     "/api/ingestion/runs",
     "/api/onboarding",
+    "/api/providers",
     "/api/onboarding/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
   ]) {
     const response = await request.get(path);
