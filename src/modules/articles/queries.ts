@@ -6,7 +6,6 @@ import {
   gte,
   ilike,
   inArray,
-  isNull,
   lte,
   or,
   sql,
@@ -213,10 +212,7 @@ export async function listRealStories() {
       contentItems,
       and(
         eq(storyClusterItems.contentItemId, contentItems.id),
-        or(
-          isNull(contentItems.relevanceClassification),
-          eq(contentItems.relevanceClassification, "confirmed"),
-        ),
+        eq(contentItems.relevanceClassification, "confirmed"),
       ),
     )
     .groupBy(storyClusters.id)
