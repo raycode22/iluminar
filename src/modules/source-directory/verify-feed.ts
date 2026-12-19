@@ -139,7 +139,10 @@ export async function verifySourceFeed(
 
   const now = new Date();
   const windowStart = getIngestionWindow(now, 3600);
-  const limit = Math.max(1, Math.floor(3600 / endpoint.pollIntervalSeconds));
+  const limit = Math.max(
+    6,
+    Math.floor(3600 / endpoint.pollIntervalSeconds) * 2,
+  );
   const [rateWindow] = await db
     .insert(ingestionRateWindows)
     .values({ endpointId, windowStart, requestCount: 1 })
