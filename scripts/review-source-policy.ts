@@ -21,6 +21,17 @@ runOperatorCommand("Source policy review", async () => {
     restriction: { repeatable: true },
     "unresolved-questions": {},
     "evidence-notes": {},
+    "authorization-status": {},
+    "approved-scope": {},
+    "metadata-field": { repeatable: true },
+    retention: {},
+    attribution: {},
+    excerpt: {},
+    commercial: {},
+    "review-due": {},
+    expires: {},
+    "supporting-evidence": { repeatable: true },
+    "contact-history": { repeatable: true },
   });
   const endpointId = z.string().uuid().parse(required(args, "endpoint-id"));
   const termsUrl = z.string().url().parse(required(args, "terms-url"));
@@ -55,6 +66,43 @@ runOperatorCommand("Source policy review", async () => {
       restrictions: repeated(args, "restriction"),
       unresolvedQuestions: optional(args, "unresolved-questions"),
       evidenceNotes: optional(args, "evidence-notes"),
+      authorizationStatus: optional(args, "authorization-status")
+        ? z
+            .enum([
+              "not_reviewed",
+              "research_required",
+              "permission_requested",
+              "awaiting_response",
+              "authorized_metadata",
+              "authorized_licensed",
+              "restricted",
+              "declined",
+              "expired",
+              "under_legal_review",
+            ])
+            .parse(optional(args, "authorization-status"))
+        : undefined,
+      approvedScope: optional(args, "approved-scope"),
+      approvedMetadataFields:
+        repeated(args, "metadata-field").length > 0
+          ? repeated(args, "metadata-field")
+          : undefined,
+      retentionRestriction: optional(args, "retention"),
+      attributionRequirement: optional(args, "attribution"),
+      excerptRestriction: optional(args, "excerpt"),
+      commercialUseRestriction: optional(args, "commercial"),
+      reviewDueAt: optional(args, "review-due")
+        ? new Date(required(args, "review-due"))
+        : undefined,
+      expiresAt: optional(args, "expires")
+        ? new Date(required(args, "expires"))
+        : undefined,
+      supportingEvidence: repeated(args, "supporting-evidence").map(
+        (value) => ({ note: value }),
+      ),
+      contactHistory: repeated(args, "contact-history").map((value) => ({
+        note: value,
+      })),
     });
     if (result.kind !== "recorded") throw new Error(result.message);
     stdout.write(
