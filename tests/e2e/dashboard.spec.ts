@@ -18,7 +18,7 @@ test("dashboard renders synthetic data and a theme toggle", async ({
   );
   await expect(page.getByText("Demonstration data")).toBeVisible();
   await expect(page.getByText("Monitored stories")).toBeVisible();
-  await expect(page.locator("nav .nav-icon")).toHaveCount(9);
+  await expect(page.locator("nav .nav-icon")).toHaveCount(11);
   await expect(page.locator("nav .nav-icon").first()).toHaveAttribute(
     "src",
     /cdn\.jsdelivr\.net\/npm\/@fluentui\/svg-icons@1\.1\.348/,
@@ -246,6 +246,10 @@ test("every protected mutation route rejects unauthenticated requests", async ({
     { method: "POST", path: "/api/ingestion/due" },
     {
       method: "POST",
+      path: "/api/ingestion/jobs/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/retry",
+    },
+    {
+      method: "POST",
       path: "/api/ingestion/run/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
     },
     { method: "POST", path: "/api/ingestion/sources" },
@@ -276,4 +280,168 @@ test("every protected mutation route rejects unauthenticated requests", async ({
     });
     expect(response.status(), `${mutation.method} ${mutation.path}`).toBe(401);
   }
+});
+
+test("ingestion operations require authentication", async ({ request }) => {
+  for (const path of ["/api/ingestion/sources", "/api/ingestion/runs"]) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(401);
+  }
+});
+
+test("real article registry shows empty and populated states separately from synthetic data", async ({
+  page,
+}) => {
+  let params: URLSearchParams | null = null;
+  await page.route("**/api/articles?*", async (route) => {
+    params = new URL(route.request().url()).searchParams;
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            id: "9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+            title: "Fictional ingested ferry article",
+            canonicalUrl: "https://news.example/ferry",
+            author: "Test Author",
+            publishedAt: "2026-04-03T08:00:00.000Z",
+            collectedAt: "2026-04-03T09:00:00.000Z",
+            permittedExcerpt: "Short excerpt",
+            language: "English",
+            category: "News",
+            publisherName: "Fictional Publisher",
+            endpointUrl: "https://news.example/feed.xml",
+            storyId: null,
+            storyTitle: null,
+            inclusionReviewStatus: null,
+          },
+        ],
+        sources: [
+          {
+            endpointId: "034baf03-6425-486d-8fe1-7119bb8d7556",
+            publisherName: "Fictional Publisher",
+            articleCount: 1,
+          },
+        ],
+        pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+      }),
+    });
+  });
+
+  await page.goto("/articles");
+  await expect(
+    page.getByRole("heading", { name: "Latest articles", level: 2 }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "Real ingested records only. Synthetic demonstration fixtures are not included",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Fictional ingested ferry article" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Original article" }),
+  ).toHaveAttribute("href", "https://news.example/ferry");
+  await expect(page.getByText("Showing 1–1 of 1 articles")).toBeVisible();
+
+  await page
+    .getByLabel("Source")
+    .selectOption("034baf03-6425-486d-8fe1-7119bb8d7556");
+  await expect
+    .poll(() => params?.get("source"))
+    .toBe("034baf03-6425-486d-8fe1-7119bb8d7556");
+
+  await page.unroute("**/api/articles?*");
+  await page.route("**/api/articles?*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [],
+        sources: [],
+        pagination: { page: 1, pageSize: 20, total: 0, totalPages: 0 },
+      }),
+    }),
+  );
+  await page.getByLabel("Search").fill("nothing");
+  await expect(page.getByText("No ingested articles")).toBeVisible();
+  await expect(
+    page.getByText("No real articles have been ingested yet"),
+  ).toBeVisible();
+});
+
+test("story page separates real ingested stories from the synthetic demonstration", async ({
+  page,
+}) => {
+  await page.goto("/stories");
+  await expect(
+    page.getByRole("heading", { name: "Ingested stories" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Synthetic story demonstration" }),
+  ).toBeVisible();
+  await expect(page.getByText("Synthetic demonstration")).toBeVisible();
+});
+
+test("source registry labels restricted sources as unavailable pending authorization", async ({
+  page,
+}) => {
+  await page.route("**/api/source-directory?*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: [
+          {
+            id: "9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+            entityId: "034baf03-6425-486d-8fe1-7119bb8d7556",
+            displayName: "Fictional Restricted Publisher",
+            sourceType: "Regional",
+            coverageFocus: "Test coverage",
+            websiteUrl: "https://restricted.example",
+            candidateFeedUrl: "https://restricted.example/feed",
+            feedStatusClaim: "None verified",
+            socialPresenceNotes: null,
+            verificationNotes: null,
+            notes: null,
+            endpoint: {
+              id: "0e8f2f1c-4b9a-4f0b-9a3e-2b6c4c1d5e77",
+              url: "https://restricted.example/feed",
+              status: "inactive",
+              validationStatus: "unvalidated",
+              feedVerificationStatus: "live_verified",
+              feedLastCheckedAt: null,
+              feedLastSuccessfulAt: null,
+              feedLastError: null,
+              language: "English",
+              geographicCoverage: [],
+              active: false,
+              termsReviewed: false,
+            },
+            policy: {
+              approvalStatus: "pending",
+              collectionMethod: "unclear",
+              termsUrl: "https://restricted.example/terms",
+              reviewedAt: "2026-12-19T00:00:00.000Z",
+            },
+            roles: [
+              {
+                role: "news_publisher",
+                reviewStatus: "suggested",
+              },
+            ],
+          },
+        ],
+        pagination: { page: 1, pageSize: 25, total: 1, totalPages: 1 },
+      }),
+    }),
+  );
+
+  await page.goto("/sources");
+  await expect(
+    page.getByText("Unavailable: Seeking Authorization"),
+  ).toBeVisible();
+  await expect(page.getByText("Policy: pending · unclear")).toBeVisible();
 });
