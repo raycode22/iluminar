@@ -129,7 +129,7 @@ test("source registry exposes searchable directory and verification state", asyn
 test("analytical routes show empty states while demo views remain explicit", async ({
   page,
 }) => {
-  for (const path of ["/framing", "/ownership", "/claims", "/landscape"]) {
+  for (const path of ["/framing", "/ownership", "/claims"]) {
     await page.goto(path);
     await expect(
       page.getByText("No assessed records", { exact: true }).first(),
@@ -254,6 +254,10 @@ test("every protected mutation route rejects unauthenticated requests", async ({
     },
     { method: "POST", path: "/api/ingestion/sources" },
     {
+      method: "POST",
+      path: "/api/onboarding/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/correspondence",
+    },
+    {
       method: "PATCH",
       path: "/api/ingestion/sources/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
     },
@@ -283,7 +287,12 @@ test("every protected mutation route rejects unauthenticated requests", async ({
 });
 
 test("ingestion operations require authentication", async ({ request }) => {
-  for (const path of ["/api/ingestion/sources", "/api/ingestion/runs"]) {
+  for (const path of [
+    "/api/ingestion/sources",
+    "/api/ingestion/runs",
+    "/api/onboarding",
+    "/api/onboarding/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+  ]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(401);
   }
@@ -447,4 +456,60 @@ test("source registry labels restricted sources as unavailable pending authoriza
     page.getByText("Unavailable: Seeking Authorization"),
   ).toBeVisible();
   await expect(page.getByText("Policy: pending · unclear")).toBeVisible();
+});
+
+test("media landscape distinguishes registered, verified, authorized, and independent states", async ({
+  page,
+}) => {
+  await page.goto("/landscape");
+  await expect(
+    page.getByRole("heading", { name: "Media landscape", level: 2 }),
+  ).toBeVisible();
+  for (const label of [
+    "Registered directory sources",
+    "Verified feeds",
+    "Authorized sources",
+    "Active sources",
+    "Sources with successful ingestion",
+    "Unique publisher outlets",
+    "Parent publishing groups",
+    "Confirmed independent publishers",
+    "Publishers with unknown ownership",
+  ]) {
+    await expect(page.getByText(label, { exact: true })).toBeVisible();
+  }
+});
+
+test("coverage discloses publisher denominators without unsupported percentages", async ({
+  page,
+}) => {
+  await page.goto("/coverage");
+  await expect(page.getByText("Unique publisher outlets")).toBeVisible();
+  await expect(page.getByText("Parent publishing groups")).toBeVisible();
+  await expect(page.getByText("Independent publishers")).toBeVisible();
+  await expect(page.getByText("Not configured")).toBeVisible();
+  await expect(
+    page.getByText("Percentages are withheld", { exact: false }),
+  ).toBeVisible();
+});
+
+test("story comparison shows cross-publisher metadata and correction controls", async ({
+  page,
+}) => {
+  await page.goto("/stories");
+  const firstStory = page.locator(".story-list a[href^='/stories/']").first();
+  await expect(firstStory).toBeVisible();
+  await firstStory.click();
+  await expect(
+    page.getByRole("heading", { name: "Comparison summary" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Publisher comparison" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Correct this grouping" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Named sources: not extracted").first(),
+  ).toBeVisible();
 });
