@@ -1884,3 +1884,36 @@ export const providerArticleProvenance = pgTable(
     index("provider_article_provenance_item_idx").on(table.contentItemId),
   ],
 );
+
+export const articleRelevanceReviews = pgTable(
+  "article_relevance_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    previousClassification: varchar("previous_classification", { length: 40 }),
+    nextClassification: varchar("next_classification", {
+      length: 40,
+    }).notNull(),
+    rationale: text("rationale").notNull(),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    methodologyVersion: varchar("methodology_version", {
+      length: 80,
+    }).notNull(),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reviewerLabel: varchar("reviewer_label", { length: 200 }).notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("article_relevance_reviews_item_idx").on(table.contentItemId),
+    index("article_relevance_reviews_time_idx").on(table.reviewedAt),
+  ],
+);
