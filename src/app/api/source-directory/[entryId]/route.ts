@@ -105,9 +105,21 @@ export async function GET(
         policy: policy
           ? {
               approvalStatus: policy.approvalStatus,
+              authorizationStatus: policy.authorizationStatus,
               collectionMethod: policy.collectionMethod,
               termsUrl: policy.termsUrl,
               reviewedAt: policy.reviewedAt,
+              restrictions: policy.restrictions,
+              approvedScope: policy.approvedScope,
+              approvedMetadataFields: policy.approvedMetadataFields,
+              retentionRestriction: policy.retentionRestriction,
+              attributionRequirement: policy.attributionRequirement,
+              excerptRestriction: policy.excerptRestriction,
+              commercialUseRestriction: policy.commercialUseRestriction,
+              reviewDueAt: policy.reviewDueAt,
+              expiresAt: policy.expiresAt,
+              supportingEvidence: policy.supportingEvidence,
+              contactHistory: policy.contactHistory,
             }
           : null,
         roles,
