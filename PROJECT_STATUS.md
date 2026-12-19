@@ -440,3 +440,124 @@ All 22 candidate feeds were checked sequentially by the application. Each reques
 - `src/fixtures/` demonstration data, rendered only under `/demo`.
 - Deterministic unit and integration test fixtures.
 - No synthetic content remains in production-facing pages or database tables.
+
+# Milestone 7 — Publisher Diversity and Cross-Publisher Intelligence
+
+## Publisher research
+
+- Investigated the existing 76-source directory plus the named candidates (GMA News, Philstar.com, INQUIRER.net, ABS-CBN News, News5, Rappler, VERA Files, PCIJ, MindaNews, Bulatlat, Kodao, and regional outlets already present).
+- Official feed endpoints exist for several candidates, but published terms restrict automated collection or are unclear. Rappler explicitly prohibits automated access and aggregation; The Philippine Star and Interaksyon restrict reuse to personal non-commercial use; Davao Today requires prior written permission. No official terms were located for the other live-verified outlets.
+- **Authorization requested: 0.** No publisher was contacted; the milestone permits preparing drafts only when requested.
+- **Authorization granted: 1** prior decision for the Official Gazette government primary-source feed (metadata-only).
+- **Pending/declined:** Rappler declined by policy; Philstar, Interaksyon, and Davao Today pending written permission; all others unclear.
+- Sources without authorization remain inactive and labeled "Unavailable: Seeking Authorization". No restriction was bypassed.
+
+## Publisher diversity
+
+- Independent publishers with ingested data: **1** (Official Gazette).
+- Unique publisher outlets: 1. Parent publishing groups: 1. Multi-outlet groups: none documented.
+- Regional publishers with verified geographic metadata: 0. Languages recorded: English (`en-US` from the feed) with language provenance now stored separately.
+- Government primary-source material is not counted as independent newsroom coverage. The numerical diversity goal (five independent publishers, three multi-publisher events) is **not met** and was not pursued by bypassing policies.
+
+## Ingestion
+
+- Sources ingested: 1. Articles persisted: 10 (from Milestone 6; no new source was activated in Milestone 7). Duplicates on repeat run: 10. Failures: Official Gazette verification is live; PIA is robots-blocked.
+- Collection-policy references: 5 reviews. One approval (Official Gazette), one declined (Rappler), three pending (Philstar, Interaksyon, Davao Today).
+
+## Story intelligence
+
+- Stories: 10. Cross-publisher stories on live data: 0 (only one publisher is authorized); cross-publisher grouping is covered by PostgreSQL integration tests.
+- Matching improvements retained: distinctive-token overlap, proper-name slot conflicts, numeric conflicts, 72-hour window, strong-overlap gate for automatic assignment, candidate records, and a human-review band.
+- Manual correction API/UI supports include, exclude, merge, split, and retitle with auditable revisions. No manual correction was made on live data.
+
+## Analytics and interfaces
+
+- Added collection-authorization states and scope fields (approved fields, retention, attribution, excerpt, commercial use, review/expiry dates, supporting evidence, contact history) with a reviewed backfill.
+- Added publisher-independence accounting: verified ownership/control edges collapse outlets into parent groups; syndication, licensing, and affiliation do not. Each group counts once as an independent publisher.
+- Coverage now discloses article, unique outlet, parent-group, independent-publisher, language, and unclassified denominators with sufficiency and methodology state. Percentages remain withheld.
+- Media Landscape now distinguishes registered, verified, authorized, active, and ingested sources and shows publisher groups.
+- Added cross-publisher story comparison at `/stories/[storyId]` with publisher attribution, timestamps, original links, language provenance, geography, membership provenance, explicitly unavailable analysis, and authorized correction controls.
+- Source detail exposes authorization state, approved scope, restrictions, and retention.
+
+## Verification
+
+- `corepack pnpm format:check` passed.
+- `corepack pnpm typecheck` passed.
+- `corepack pnpm lint` passed.
+- `corepack pnpm test` passed: 22 files, 93 tests, including PostgreSQL integration suites against a fresh migrated database.
+- `corepack pnpm test:e2e` passed: 15 Chromium tests.
+- `corepack pnpm build` passed.
+- Fresh disposable PostgreSQL migration through `0010_bright_blockbuster.sql` passed; the local database was also migrated. The disposable database was removed afterward.
+
+## Remaining limitations
+
+- Multi-publisher live ingestion and live cross-publisher story grouping cannot be demonstrated without additional written authorization.
+- Publisher relationships are modeled but no real ownership edges are asserted; independence counts therefore equal the number of observed publishers.
+- Language is feed-supplied; no classifier was introduced, and no translation is performed.
+- Named sources, emphasized facts, and framing context require extraction or human review and are not inferred from headlines.
+
+# Milestone 7.1 — Publisher Authorization and Onboarding
+
+## Audit findings
+
+- The enforceable authorization record already existed in `source_collection_policy_reviews`; it was extended rather than replaced.
+- Ingestion already enforced approval, lease fencing, robots, rate limits, and audit. Missing: explicit authorization states, scope enforcement, expiry enforcement, private correspondence, and an operator workflow/UI.
+- The local database contained 24 endpoints. Two were authorized (Official Gazette and, after this milestone, Bulatlat); Rappler was declined; Philstar, Interaksyon, and Davao Today were pending; the rest were unreviewed.
+- No administrator account exists, so the RBAC-protected onboarding UI cannot be used until a human runs `corepack pnpm admin:bootstrap`.
+
+## Schema and migration changes
+
+- `drizzle/0010_bright_blockbuster.sql`: authorization-state enum, policy scope/restriction fields, language provenance, and a reviewed backfill of existing decisions.
+- `drizzle/0011_green_sharon_carter.sql`: private `publisher_correspondence` table.
+
+## Publisher research
+
+- Candidates reviewed: the 76-source directory plus GMA News, Philstar, Inquirer, ABS-CBN, News5, Rappler, VERA Files, PCIJ, MindaNews, Bulatlat, Kodao, and Davao Today.
+- Policy evidence recorded on 2026-12-19:
+  - Bulatlat: https://www.bulatlat.com/syndication-policy/ explicitly permits free reprinting and redistribution with attribution and retained URLs. Feed `https://www.bulatlat.com/feed/` live-verified; robots allows it with `Crawl-delay: 10`, now enforced.
+  - Rappler: https://www.rappler.com/about/policies/rappler-content-use-policy/ prohibits automated access and aggregation without written consent. Declined.
+  - Philippine Star: https://www.philstar.com/copyright-notice personal non-commercial use only; written permission required. Pending.
+  - Interaksyon: same Philstar policy. Pending.
+  - Davao Today: https://davaotoday.com/terms-of-use/ requires prior written permission. Pending.
+  - Official Gazette: government primary source, previously authorized metadata-only; permissions were not broadened.
+- No official policy was located for the other live-verified directory sources; they remain unclear. Inquirer remains robots-disallowed. Government PIA remains robots-blocked.
+- **Requests prepared: templates only. Requests submitted: 0. Responses received: 0.** No publisher was contacted.
+
+## Actual authorization and collection states
+
+- Explicitly authorized metadata collection: Official Gazette (primary source) and Bulatlat (independent publisher).
+- Actively collecting: both endpoints. Bulatlat produced 10 persisted articles; a repeat run created 0 and detected 10 exact duplicates. Official Gazette previously produced 10 articles.
+- Pending: Philstar, Interaksyon, Davao Today. Declined: Rappler. All others: not reviewed or unclear, inactive, labeled "Unavailable: Seeking Authorization".
+- Confirmed independent publishers in collected data: 0. Publishers with unknown ownership: 2. No ownership relationship is asserted, and unknown relationships are not counted as independence.
+
+## Security and enforcement
+
+- Ingestion validates authorization state, expiry, and the approved metadata field list before fetching. Unapproved fields are not stored and are disclosed as withheld in provenance.
+- Policy and authorization outcomes no longer mark a source as a technical error.
+- Robots `Crawl-delay` is parsed, combined conservatively, and enforced for ingestion and verification.
+- Latest-policy selection is deterministic across tied review dates.
+- Correspondence is RBAC-protected, Zod-validated, auditable, and absent from public APIs.
+- An empty approved metadata scope is rejected.
+
+## Operator interface
+
+- `/operations/onboarding`: summary measures with denominators, publisher filters, technical/policy/authorization/collection states, scope and expiration, policy history, private correspondence log, activation history, and a record-only correspondence form.
+- Authorized source detail continues to show scope, restrictions, retention, and authorization state.
+
+## Verification
+
+- `corepack pnpm format:check` passed.
+- `corepack pnpm typecheck` passed.
+- `corepack pnpm lint` passed.
+- `corepack pnpm test` passed: 23 files, 96 tests, including PostgreSQL integration suites against a fresh migrated database.
+- `corepack pnpm test:e2e` passed: 15 Chromium tests.
+- `corepack pnpm build` passed.
+- Fresh disposable migration through `0011_green_sharon_carter.sql` passed; the local database was also migrated. The disposable database was removed afterward.
+
+## Remaining blockers and manual actions
+
+- **Human action required:** contact publishers, record verified responses, and obtain written permission for the pending/restricted sources. Templates are in `docs/onboarding/`.
+- An administrator must be bootstrapped before the onboarding interface can be used through RBAC.
+- No ownership relationships are documented, so independence equals the number of observed publisher groups.
+- Multi-publisher live story comparison still requires overlapping coverage from the two authorized publishers, which the current feed sample does not guarantee.
+- Language metadata remains feed-supplied; no classifier or translation was added.
