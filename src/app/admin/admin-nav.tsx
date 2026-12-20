@@ -8,14 +8,14 @@ export function AdminNav() {
   const pathname = usePathname();
   return (
     <nav aria-label="Administration sections" className="min-w-0">
-      <ul className="m-0 flex w-full max-w-full list-none gap-1 overflow-x-auto p-0 lg:grid">
+      <ul className="m-0 flex w-full max-w-full list-none flex-wrap gap-1 p-0 lg:grid">
         {adminSections.map((section) => {
           const active =
             section.href === "/admin"
               ? pathname === "/admin"
               : pathname.startsWith(section.href);
           return (
-            <li key={section.href} className="shrink-0 lg:shrink">
+            <li key={section.href} className="max-w-full lg:shrink">
               <Link
                 href={section.href}
                 aria-current={active ? "page" : undefined}
