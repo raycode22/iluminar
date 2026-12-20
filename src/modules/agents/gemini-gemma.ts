@@ -1,6 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import {
+  googleAiStudioCapabilities,
   ModelInvocationError,
+  type ModelCapabilities,
   type ModelProvider,
   type ModelRequest,
   type ModelResult,
@@ -84,6 +86,7 @@ export function classifyGeminiError(error: unknown): ModelInvocationError {
 export class GemmaModelProvider implements ModelProvider {
   readonly provider = "google_ai_studio";
   readonly modelIdentifier: string;
+  readonly capabilities: ModelCapabilities = googleAiStudioCapabilities;
   private readonly client: GenerateContentClient;
 
   constructor(options: {
