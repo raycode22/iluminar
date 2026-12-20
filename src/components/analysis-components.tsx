@@ -12,7 +12,7 @@ export function PageIntro({
   return (
     <header className="page-intro">
       <p className="eyebrow">{eyebrow}</p>
-      <h2>{title}</h2>
+      <h1>{title}</h1>
       <p>{description}</p>
     </header>
   );
@@ -49,7 +49,7 @@ export function AnalysisPanel({
     <section className="analysis-panel card bg-base-100" id={id}>
       <div className="analysis-panel-body card-body">
         <div className="analysis-panel-heading">
-          <h3>{title}</h3>
+          <h2>{title}</h2>
           {description ? <p>{description}</p> : null}
         </div>
         {children}
