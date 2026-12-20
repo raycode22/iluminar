@@ -1,5 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  sql,
+} from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   agentDefinitions,
@@ -11,18 +22,23 @@ import {
 import {
   ModelInvocationError,
   type ModelProvider,
+  type ModelResult,
 } from "@/modules/agents/model";
 import { getTaskType } from "@/modules/agents/task-types";
 import {
+  assertTransition,
+  canTransition,
   classifyAgentError,
   isRetryable,
   retryDelayMs,
+  type AgentErrorCategory,
   type AgentTaskStatus,
 } from "@/modules/agents/task-states";
 import {
   evaluateUsageLimits,
   type AgentUsageLimits,
 } from "@/modules/agents/usage-limits";
+import { waitForModelCall } from "@/modules/agents/concurrency";
 
 function hashLease(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -34,6 +50,73 @@ function startOfUtcDay(now: Date): Date {
   );
 }
 
+/**
+ * Daily model usage across every agent and framing call. Providers do not
+ * always report a total, so missing totals fall back to the sum of the token
+ * counts that were reported; otherwise the daily budget could be bypassed.
+ */
+export async function readDailyModelUsage(
+  now = new Date(),
+): Promise<{ requestsToday: number; tokensToday: number }> {
+  const [row] = await db
+    .select({
+      requestsToday: sql<number>`coalesce(sum(${agentUsageRecords.requestCount}), 0)`,
+      tokensToday: sql<number>`coalesce(sum(coalesce(${agentUsageRecords.totalTokens}, coalesce(${agentUsageRecords.inputTokens}, 0) + coalesce(${agentUsageRecords.outputTokens}, 0))), 0)`,
+    })
+    .from(agentUsageRecords)
+    .where(gte(agentUsageRecords.recordedAt, startOfUtcDay(now)));
+  return {
+    requestsToday: Number(row?.requestsToday ?? 0),
+    tokensToday: Number(row?.tokensToday ?? 0),
+  };
+}
+
+type TaskMutation = {
+  availableAt?: Date;
+  output?: Record<string, unknown>;
+  completedAt?: Date | null;
+  failedAt?: Date | null;
+  retryCount?: number;
+  errorCategory?: string | null;
+  errorMessage?: string | null;
+  cancellationRequestedAt?: Date | null;
+};
+
+/**
+ * Applies a task state change only when the caller still holds the lease and
+ * the task is still in the expected state. Every lease-holding mutation goes
+ * through this fence.
+ */
+async function transitionTask(input: {
+  taskId: string;
+  leaseToken: string;
+  from: AgentTaskStatus;
+  to: AgentTaskStatus;
+  mutation?: TaskMutation;
+  now?: Date;
+}): Promise<boolean> {
+  assertTransition(input.from, input.to);
+  const now = input.now ?? new Date();
+  const leavesRunning = input.from === "running";
+  const [updated] = await db
+    .update(agentTasks)
+    .set({
+      status: input.to,
+      updatedAt: now,
+      ...(leavesRunning ? { leaseTokenHash: null, leaseExpiresAt: null } : {}),
+      ...input.mutation,
+    })
+    .where(
+      and(
+        eq(agentTasks.id, input.taskId),
+        eq(agentTasks.status, input.from),
+        eq(agentTasks.leaseTokenHash, hashLease(input.leaseToken)),
+      ),
+    )
+    .returning({ id: agentTasks.id });
+  return Boolean(updated);
+}
+
 export async function submitAgentTask(input: {
   taskType: string;
   agentKey: string;
@@ -43,6 +126,7 @@ export async function submitAgentTask(input: {
   maxAttempts?: number;
   executionTimeoutSeconds?: number;
   idempotencyKey?: string;
+  initiatedByUserId?: string | null;
 }) {
   const taskType = getTaskType(input.taskType);
   const parsedInput = taskType.inputSchema.parse(input.input) as Record<
@@ -80,11 +164,15 @@ export async function submitAgentTask(input: {
     .returning();
   if (task) {
     await db.insert(auditEvents).values({
-      actorUserId: null,
+      actorUserId: input.initiatedByUserId ?? null,
       action: "agent.task.submitted",
       targetType: "agent_task",
       targetId: task.id,
-      metadata: { taskType: input.taskType, agentKey: input.agentKey },
+      metadata: {
+        taskType: input.taskType,
+        agentKey: input.agentKey,
+        initiatingPrincipal: input.initiatedByUserId ? "user" : "system",
+      },
     });
     return { task, created: true };
   }
@@ -104,6 +192,7 @@ export async function recoverAbandonedTasks(now = new Date()): Promise<number> {
       id: agentTasks.id,
       retryCount: agentTasks.retryCount,
       maxAttempts: agentTasks.maxAttempts,
+      cancellationRequestedAt: agentTasks.cancellationRequestedAt,
     })
     .from(agentTasks)
     .where(
@@ -113,17 +202,29 @@ export async function recoverAbandonedTasks(now = new Date()): Promise<number> {
       ),
     )
     .limit(50);
+  let recovered = 0;
   for (const candidate of candidates) {
+    const cancelled = Boolean(candidate.cancellationRequestedAt);
     const exhausted = candidate.retryCount >= candidate.maxAttempts;
-    await db
+    const target: AgentTaskStatus = cancelled
+      ? "cancelled"
+      : exhausted
+        ? "failed"
+        : "retry_wait";
+    assertTransition("running", target);
+    const [updated] = await db
       .update(agentTasks)
       .set({
-        status: exhausted ? "failed" : "retry_wait",
+        status: target,
         availableAt: now,
         leaseTokenHash: null,
         leaseExpiresAt: null,
-        errorCategory: "timeout",
-        errorMessage: "Execution lease expired; task recovered",
+        retryCount: cancelled ? candidate.retryCount : candidate.retryCount + 1,
+        errorCategory: cancelled ? "cancelled" : "timeout",
+        errorMessage: cancelled
+          ? "Cancellation requested; expired lease was released"
+          : "Execution lease expired; task recovered",
+        failedAt: cancelled ? null : exhausted ? now : null,
         updatedAt: now,
       })
       .where(
@@ -132,9 +233,11 @@ export async function recoverAbandonedTasks(now = new Date()): Promise<number> {
           eq(agentTasks.status, "running"),
           lte(agentTasks.leaseExpiresAt, now),
         ),
-      );
+      )
+      .returning({ id: agentTasks.id });
+    if (updated) recovered += 1;
   }
-  return candidates.length;
+  return recovered;
 }
 
 export async function claimAgentTask(options: {
@@ -156,6 +259,8 @@ export async function claimAgentTask(options: {
         and(
           inArray(agentTasks.status, ["queued", "retry_wait"]),
           lte(agentTasks.availableAt, now),
+          isNull(agentTasks.leaseTokenHash),
+          eq(agentDefinitions.active, true),
           options.agentKey
             ? eq(agentDefinitions.agentKey, options.agentKey)
             : undefined,
@@ -165,9 +270,7 @@ export async function claimAgentTask(options: {
       .limit(1)
       .for("update", { skipLocked: true });
     if (!candidate) return null;
-    if (candidate.task.leaseExpiresAt && candidate.task.leaseExpiresAt > now) {
-      return null;
-    }
+    assertTransition(candidate.task.status as AgentTaskStatus, "running");
     const [claimed] = await transaction
       .update(agentTasks)
       .set({
@@ -181,6 +284,7 @@ export async function claimAgentTask(options: {
         and(
           eq(agentTasks.id, candidate.task.id),
           inArray(agentTasks.status, ["queued", "retry_wait"]),
+          isNull(agentTasks.leaseTokenHash),
         ),
       )
       .returning();
@@ -198,6 +302,29 @@ function extractJson(text: string): unknown {
   return JSON.parse(withoutFence);
 }
 
+async function recordUsage(input: {
+  result: ModelResult | null;
+  model: ModelProvider;
+  taskId: string;
+  agentId: string;
+  durationMs: number;
+}) {
+  await db.insert(agentUsageRecords).values({
+    provider: input.result?.provider ?? input.model.provider,
+    modelIdentifier:
+      input.result?.modelIdentifier ?? input.model.modelIdentifier,
+    taskId: input.taskId,
+    agentId: input.agentId,
+    inputTokens: input.result?.usage.inputTokens,
+    outputTokens: input.result?.usage.outputTokens,
+    totalTokens: input.result?.usage.totalTokens,
+    cachedTokens: input.result?.usage.cachedTokens,
+    requestCount: 1,
+    durationMs: input.durationMs,
+    estimatedCostMicros: 0,
+  });
+}
+
 export async function executeAgentTask(input: {
   taskId: string;
   leaseToken: string;
@@ -205,6 +332,7 @@ export async function executeAgentTask(input: {
   limits: AgentUsageLimits;
   modelTimeoutSeconds?: number;
   now?: Date;
+  concurrencyWaitMs?: number;
 }): Promise<{ status: AgentTaskStatus; reason?: string }> {
   const now = input.now ?? new Date();
   const [row] = await db
@@ -220,7 +348,15 @@ export async function executeAgentTask(input: {
   ) {
     throw new Error("Agent task lease is not current");
   }
-  if (!row.agent.active) throw new Error("Agent definition is inactive");
+  if (!row.agent.active) {
+    await finalize(
+      input,
+      "failed",
+      "Agent definition is inactive",
+      "configuration",
+    );
+    return { status: "failed", reason: "inactive_agent" };
+  }
 
   const taskType = getTaskType(row.task.taskType);
   const parsedInput = taskType.inputSchema.parse(row.task.input);
@@ -230,6 +366,7 @@ export async function executeAgentTask(input: {
     .where(eq(agentTaskAttempts.taskId, input.taskId));
 
   let requests = Number(attemptCount);
+  let repairsUsed = 0;
   let validationIssues = "";
   while (requests < input.limits.maxRequestsPerTask) {
     const [current] = await db
@@ -238,6 +375,15 @@ export async function executeAgentTask(input: {
       .where(eq(agentTasks.id, input.taskId))
       .limit(1);
     if (!current) throw new Error("Agent task was deleted");
+    if (
+      current.leaseTokenHash !== hashLease(input.leaseToken) ||
+      current.status !== "running"
+    ) {
+      return {
+        status: current.status as AgentTaskStatus,
+        reason: "lease_lost",
+      };
+    }
     if (current.cancellationRequestedAt) {
       await finalize(input, "cancelled", "Cancellation requested");
       return { status: "cancelled" };
@@ -246,19 +392,13 @@ export async function executeAgentTask(input: {
     const prompt = validationIssues
       ? `${taskType.prompt(parsedInput as never)}\n\nYour previous output was invalid: ${validationIssues}\nReturn corrected JSON only.`
       : taskType.prompt(parsedInput as never);
-    const [{ requestsToday, tokensToday }] = await db
-      .select({
-        requestsToday: sql<number>`coalesce(sum(${agentUsageRecords.requestCount}), 0)`,
-        tokensToday: sql<number>`coalesce(sum(${agentUsageRecords.totalTokens}), 0)`,
-      })
-      .from(agentUsageRecords)
-      .where(gte(agentUsageRecords.recordedAt, startOfUtcDay(now)));
+    const { requestsToday, tokensToday } = await readDailyModelUsage(now);
     const decision = evaluateUsageLimits(
       input.limits,
       {
         requestsForTask: requests,
-        requestsToday: Number(requestsToday),
-        tokensToday: Number(tokensToday),
+        requestsToday,
+        tokensToday,
         concurrentCalls: 0,
       },
       {
@@ -280,32 +420,55 @@ export async function executeAgentTask(input: {
     }
 
     const attemptNumber = requests + 1;
+    const timeoutMs =
+      Math.min(
+        current.executionTimeoutSeconds,
+        input.modelTimeoutSeconds ?? 30,
+      ) * 1000;
+    const reservation = await waitForModelCall({
+      holder: `${input.taskId}:${attemptNumber}:${input.leaseToken.slice(0, 8)}`,
+      maxConcurrent: input.limits.maxConcurrentCalls,
+      leaseSeconds: Math.ceil(timeoutMs / 1000) + 20,
+      taskId: input.taskId,
+      waitMs: input.concurrencyWaitMs ?? 5_000,
+    });
+    if (!reservation) {
+      const availableAt = new Date(
+        now.getTime() + retryDelayMs(attemptNumber, Math.random()),
+      );
+      const moved = await transitionTask({
+        taskId: input.taskId,
+        leaseToken: input.leaseToken,
+        from: "running",
+        to: "retry_wait",
+        mutation: {
+          availableAt,
+          errorCategory: "rate_limited",
+          errorMessage: "Concurrent model call limit reached",
+        },
+      });
+      return {
+        status: moved ? "retry_wait" : "running",
+        reason: "concurrency_limit",
+      };
+    }
+
     const startedAt = new Date();
     try {
       const result = await input.model.generate({
         systemInstruction: taskType.systemInstruction,
         prompt,
         maxOutputTokens: input.limits.maxOutputTokens,
-        signal: AbortSignal.timeout(
-          Math.min(
-            row.task.executionTimeoutSeconds,
-            input.modelTimeoutSeconds ?? 30,
-          ) * 1000,
-        ),
+        signal: AbortSignal.timeout(timeoutMs),
       });
-      const durationMs = Date.now() - startedAt.getTime();
-      await db.insert(agentUsageRecords).values({
-        provider: result.provider,
-        modelIdentifier: result.modelIdentifier,
+      const endedAt = new Date();
+      const durationMs = endedAt.getTime() - startedAt.getTime();
+      await recordUsage({
+        result,
+        model: input.model,
         taskId: input.taskId,
         agentId: row.agent.id,
-        inputTokens: result.usage.inputTokens,
-        outputTokens: result.usage.outputTokens,
-        totalTokens: result.usage.totalTokens,
-        cachedTokens: result.usage.cachedTokens,
-        requestCount: 1,
         durationMs,
-        estimatedCostMicros: 0,
       });
 
       let parsedOutput: unknown;
@@ -326,13 +489,17 @@ export async function executeAgentTask(input: {
                 .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
                 .join("; ")
             : "Invalid output");
+        requests += 1;
+        repairsUsed += 1;
+        const repairAllowed = repairsUsed <= 1;
         await db.insert(agentTaskAttempts).values({
           taskId: input.taskId,
           agentId: row.agent.id,
           attemptNumber,
           modelProvider: result.provider,
           modelIdentifier: result.modelIdentifier,
-          endedAt: new Date(),
+          startedAt,
+          endedAt,
           resultStatus: "validation_failed",
           inputTokens: result.usage.inputTokens,
           outputTokens: result.usage.outputTokens,
@@ -341,25 +508,34 @@ export async function executeAgentTask(input: {
           requestMetadata: { taskType: row.task.taskType },
           responseMetadata: result.metadata,
           errorCategory: "validation_failed",
-          retryDecision: "repair",
+          retryDecision: repairAllowed ? "repair" : "stop",
           durationMs,
         });
-        requests += 1;
+        if (!repairAllowed) {
+          await finalize(
+            input,
+            "failed",
+            "Structured output repair exhausted after one repair attempt",
+            "validation_failed",
+          );
+          return { status: "failed", reason: "validation_failed" };
+        }
         validationIssues = validationError;
         continue;
       }
 
-      await db.transaction(async (transaction) => {
+      assertTransition(current.status as AgentTaskStatus, "succeeded");
+      const committed = await db.transaction(async (transaction) => {
         const [updated] = await transaction
           .update(agentTasks)
           .set({
             status: "succeeded",
             output: outputCheck.data as Record<string, unknown>,
-            completedAt: new Date(),
+            completedAt: endedAt,
             leaseTokenHash: null,
             leaseExpiresAt: null,
             retryCount: requests + 1,
-            updatedAt: new Date(),
+            updatedAt: endedAt,
           })
           .where(
             and(
@@ -369,14 +545,15 @@ export async function executeAgentTask(input: {
             ),
           )
           .returning({ id: agentTasks.id });
-        if (!updated) throw new Error("Agent task lease is no longer current");
+        if (!updated) return false;
         await transaction.insert(agentTaskAttempts).values({
           taskId: input.taskId,
           agentId: row.agent.id,
           attemptNumber,
           modelProvider: result.provider,
           modelIdentifier: result.modelIdentifier,
-          endedAt: new Date(),
+          startedAt,
+          endedAt,
           resultStatus: "succeeded",
           inputTokens: result.usage.inputTokens,
           outputTokens: result.usage.outputTokens,
@@ -398,10 +575,21 @@ export async function executeAgentTask(input: {
             modelIdentifier: result.modelIdentifier,
           },
         });
+        return true;
       });
-      return { status: "succeeded" };
+      if (committed) return { status: "succeeded" };
+      const [after] = await db
+        .select({ status: agentTasks.status })
+        .from(agentTasks)
+        .where(eq(agentTasks.id, input.taskId))
+        .limit(1);
+      return {
+        status: (after?.status as AgentTaskStatus) ?? "failed",
+        reason: "lease_lost",
+      };
     } catch (error) {
-      const durationMs = Date.now() - startedAt.getTime();
+      const endedAt = new Date();
+      const durationMs = endedAt.getTime() - startedAt.getTime();
       const modelError = error instanceof ModelInvocationError ? error : null;
       const category = classifyAgentError({
         category: modelError?.category,
@@ -409,14 +597,22 @@ export async function executeAgentTask(input: {
         errorCode: error instanceof Error ? error.name : undefined,
       });
       const retryable = isRetryable(category);
-      const attemptsLeft = requests + 1 < row.task.maxAttempts;
+      const attemptsLeft = requests + 1 < current.maxAttempts;
+      await recordUsage({
+        result: null,
+        model: input.model,
+        taskId: input.taskId,
+        agentId: row.agent.id,
+        durationMs,
+      });
       await db.insert(agentTaskAttempts).values({
         taskId: input.taskId,
         agentId: row.agent.id,
         attemptNumber,
         modelProvider: input.model.provider,
         modelIdentifier: input.model.modelIdentifier,
-        endedAt: new Date(),
+        startedAt,
+        endedAt,
         resultStatus: "failed",
         requestMetadata: { taskType: row.task.taskType },
         responseMetadata: {},
@@ -431,36 +627,44 @@ export async function executeAgentTask(input: {
               retryAfterSeconds: modelError?.retryAfterSeconds,
             }),
         );
-        await db
-          .update(agentTasks)
-          .set({
-            status: "retry_wait",
+        const moved = await transitionTask({
+          taskId: input.taskId,
+          leaseToken: input.leaseToken,
+          from: "running",
+          to: "retry_wait",
+          mutation: {
             availableAt,
-            leaseTokenHash: null,
-            leaseExpiresAt: null,
             retryCount: attemptNumber,
             errorCategory: category,
             errorMessage: modelError?.message ?? "Model invocation failed",
-            updatedAt: new Date(),
-          })
-          .where(eq(agentTasks.id, input.taskId));
+          },
+        });
+        if (!moved) {
+          const [after] = await db
+            .select({ status: agentTasks.status })
+            .from(agentTasks)
+            .where(eq(agentTasks.id, input.taskId))
+            .limit(1);
+          return {
+            status: (after?.status as AgentTaskStatus) ?? "failed",
+            reason: "lease_lost",
+          };
+        }
         return { status: "retry_wait", reason: category };
       }
-      await finalize(
-        input,
+      const target: AgentTaskStatus =
         category === "rate_limited" || category === "quota_exhausted"
           ? "quota_exhausted"
-          : "failed",
+          : "failed";
+      await finalize(
+        input,
+        target,
         modelError?.message ?? "Model invocation failed",
         category,
       );
-      return {
-        status:
-          category === "rate_limited" || category === "quota_exhausted"
-            ? "quota_exhausted"
-            : "failed",
-        reason: category,
-      };
+      return { status: target, reason: category };
+    } finally {
+      await reservation.release();
     }
   }
 
@@ -472,27 +676,35 @@ async function finalize(
   input: { taskId: string; leaseToken: string },
   status: "failed" | "cancelled" | "quota_exhausted" | "retry_wait",
   reason: string,
-  category?: string,
-): Promise<void> {
-  await db
-    .update(agentTasks)
-    .set({
-      status,
-      failedAt: ["failed", "quota_exhausted"].includes(status)
-        ? new Date()
-        : null,
-      errorMessage: reason.slice(0, 2000),
-      errorCategory: category,
-      leaseTokenHash: null,
-      leaseExpiresAt: null,
-      updatedAt: new Date(),
-    })
+  category?: AgentErrorCategory | "validation_failed",
+): Promise<boolean> {
+  const [current] = await db
+    .select({ status: agentTasks.status })
+    .from(agentTasks)
     .where(
       and(
         eq(agentTasks.id, input.taskId),
         eq(agentTasks.leaseTokenHash, hashLease(input.leaseToken)),
       ),
-    );
+    )
+    .limit(1);
+  if (!current) return false;
+  const from = current.status as AgentTaskStatus;
+  if (!canTransition(from, status)) return false;
+  const now = new Date();
+  return transitionTask({
+    taskId: input.taskId,
+    leaseToken: input.leaseToken,
+    from,
+    to: status,
+    now,
+    mutation: {
+      availableAt: status === "retry_wait" ? now : undefined,
+      failedAt: ["failed", "quota_exhausted"].includes(status) ? now : null,
+      errorMessage: reason.slice(0, 2000),
+      errorCategory: category ?? null,
+    },
+  });
 }
 
 export async function cancelAgentTask(taskId: string): Promise<boolean> {
@@ -502,27 +714,24 @@ export async function cancelAgentTask(taskId: string): Promise<boolean> {
     .where(eq(agentTasks.id, taskId))
     .limit(1);
   if (!task) return false;
-  if (task.status === "running") {
-    await db
+  const status = task.status as AgentTaskStatus;
+  if (status === "running") {
+    const [updated] = await db
       .update(agentTasks)
       .set({ cancellationRequestedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(agentTasks.id, taskId), eq(agentTasks.status, "running")));
-    return true;
+      .where(and(eq(agentTasks.id, taskId), eq(agentTasks.status, "running")))
+      .returning({ id: agentTasks.id });
+    return Boolean(updated);
   }
-  if (
-    !["pending", "queued", "retry_wait", "quota_exhausted"].includes(
-      task.status,
-    )
-  ) {
-    return false;
-  }
-  await db
+  if (!canTransition(status, "cancelled")) return false;
+  const [updated] = await db
     .update(agentTasks)
     .set({
       status: "cancelled",
       cancellationRequestedAt: new Date(),
       updatedAt: new Date(),
     })
-    .where(eq(agentTasks.id, taskId));
-  return true;
+    .where(and(eq(agentTasks.id, taskId), eq(agentTasks.status, status)))
+    .returning({ id: agentTasks.id });
+  return Boolean(updated);
 }
