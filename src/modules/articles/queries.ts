@@ -21,11 +21,52 @@ import {
   storyMatchCandidates,
 } from "@/server/db/schema";
 import { summarizePublisherIndependence } from "@/modules/sources/independence";
+import {
+  cleanDisplayText,
+  cleanPermittedExcerpt,
+} from "@/modules/articles/text";
+
+/**
+ * Provider-sourced records belong to an API collection endpoint, but the
+ * article was published elsewhere. The first recorded provider observation
+ * carries the original publisher attribution and is preferred for display.
+ */
+export const resolvedPublisherName = sql<string>`coalesce(
+  (
+    select p.publisher_name
+    from provider_article_provenance p
+    where p.content_item_id = ${contentItems.id}
+    order by p.fetched_at asc, p.id asc
+    limit 1
+  ),
+  ${entities.canonicalName}
+)`;
+
+export const resolvedPublisherDomain = sql<string | null>`(
+  select p.publisher_domain
+  from provider_article_provenance p
+  where p.content_item_id = ${contentItems.id}
+  order by p.fetched_at asc, p.id asc
+  limit 1
+)`;
+
+export const resolvedProviderKey = sql<string | null>`(
+  select p.provider_key
+  from provider_article_provenance p
+  where p.content_item_id = ${contentItems.id}
+  order by p.fetched_at asc, p.id asc
+  limit 1
+)`;
+
+export function presentPublisherName(value: string): string {
+  return cleanDisplayText(value).replace(/^www\./i, "");
+}
 
 export type ArticleListQuery = {
   page: number;
   pageSize: number;
   search: string;
+  category?: string;
   endpointId?: string;
   publishedFrom?: string;
   publishedTo?: string;
@@ -44,6 +85,9 @@ export async function listRealArticles(query: ArticleListQuery) {
         ilike(entities.canonicalName, pattern),
       ),
     );
+  }
+  if (query.category) {
+    filters.push(eq(contentItems.category, query.category));
   }
   if (query.endpointId) {
     filters.push(eq(contentItems.endpointId, query.endpointId));
@@ -87,7 +131,9 @@ export async function listRealArticles(query: ArticleListQuery) {
         relevanceConfidence: contentItems.relevanceConfidence,
         relevanceClassifierVersion: contentItems.relevanceClassifierVersion,
         publisherId: entities.id,
-        publisherName: entities.canonicalName,
+        publisherName: resolvedPublisherName,
+        publisherDomain: resolvedPublisherDomain,
+        providerKey: resolvedProviderKey,
         endpointId: sourceEndpoints.id,
         endpointUrl: sourceEndpoints.url,
         storyId: storyClusterItems.storyClusterId,
@@ -126,7 +172,13 @@ export async function listRealArticles(query: ArticleListQuery) {
   ]);
 
   return {
-    rows,
+    rows: rows.map((row) => ({
+      ...row,
+      title: cleanDisplayText(row.title),
+      publisherName: presentPublisherName(row.publisherName),
+      permittedExcerpt: cleanPermittedExcerpt(row.permittedExcerpt),
+      storyTitle: row.storyTitle ? cleanDisplayText(row.storyTitle) : null,
+    })),
     pagination: {
       page: query.page,
       pageSize: query.pageSize,
@@ -140,7 +192,9 @@ export async function getRealArticle(articleId: string) {
   const [row] = await db
     .select({
       article: contentItems,
-      publisherName: entities.canonicalName,
+      publisherName: resolvedPublisherName,
+      publisherDomain: resolvedPublisherDomain,
+      providerKey: resolvedProviderKey,
       publisherId: entities.id,
       endpointUrl: sourceEndpoints.url,
       endpointStatus: sourceEndpoints.status,
@@ -164,7 +218,21 @@ export async function getRealArticle(articleId: string) {
     )
     .where(eq(contentItems.id, articleId))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  return {
+    ...row,
+    publisherName: presentPublisherName(row.publisherName),
+    storyTitle: row.storyTitle ? cleanDisplayText(row.storyTitle) : null,
+    article: {
+      ...row.article,
+      title: cleanDisplayText(row.article.title),
+      author: row.article.author ? cleanDisplayText(row.article.author) : null,
+      category: row.article.category
+        ? cleanDisplayText(row.article.category)
+        : null,
+      permittedExcerpt: cleanPermittedExcerpt(row.article.permittedExcerpt),
+    },
+  };
 }
 
 export async function listArticleSourceFacets() {
@@ -218,7 +286,10 @@ export async function listRealStories() {
     .groupBy(storyClusters.id)
     .orderBy(desc(storyClusters.updatedAt))
     .limit(100);
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    story: { ...row.story, title: cleanDisplayText(row.story.title) },
+  }));
 }
 
 export async function getRealStory(storyId: string) {
@@ -240,8 +311,12 @@ export async function getRealStory(storyId: string) {
       contentMode: contentItems.contentMode,
       author: contentItems.author,
       permittedExcerpt: contentItems.permittedExcerpt,
+      imageUrl: contentItems.imageUrl,
+      category: contentItems.category,
       publisherId: entities.id,
-      publisherName: entities.canonicalName,
+      publisherName: resolvedPublisherName,
+      publisherDomain: resolvedPublisherDomain,
+      providerKey: resolvedProviderKey,
       geographicCoverage: sourceEndpoints.geographicCoverage,
       matchConfidence: storyClusterItems.matchConfidence,
       methodVersion: storyClusterItems.methodVersion,
@@ -258,7 +333,21 @@ export async function getRealStory(storyId: string) {
     .innerJoin(entities, eq(sourceEndpoints.ownerEntityId, entities.id))
     .where(eq(storyClusterItems.storyClusterId, storyId))
     .orderBy(contentItems.publishedAt);
-  return { story, items };
+  return {
+    story: {
+      ...story,
+      title: cleanDisplayText(story.title),
+      summary: cleanPermittedExcerpt(story.summary),
+    },
+    items: items.map((item) => ({
+      ...item,
+      title: cleanDisplayText(item.title),
+      publisherName: presentPublisherName(item.publisherName),
+      author: item.author ? cleanDisplayText(item.author) : null,
+      permittedExcerpt: cleanPermittedExcerpt(item.permittedExcerpt),
+      category: item.category ? cleanDisplayText(item.category) : null,
+    })),
+  };
 }
 
 export async function listReviewCandidates() {
