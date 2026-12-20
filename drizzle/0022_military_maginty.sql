@@ -1,0 +1,1 @@
+ALTER TABLE "ingestion_providers" ADD COLUMN "poll_interval_seconds" integer DEFAULT 3600 NOT NULL;
