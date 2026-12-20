@@ -1,5 +1,14 @@
 # Product Requirements Document — Iluminar
 
+> **Strategic direction update (supersedes parts of this document):** Iluminar
+> now operates as an AI-autonomous platform. The owner is the sole human
+> orchestrator; routine research, verification, and analysis are performed by
+> evaluated agents under policy. Sections that assume a human editorial workforce
+> are superseded by [ADR-006](../adr/ADR-006-ai-autonomous-operating-model.md) and
+> [the autonomous operating model](../AI/AUTONOMOUS-OPERATING-MODEL.md). Evidence,
+> provenance, uncertainty disclosure, and publisher/provider restrictions remain
+> authoritative.
+
 ## 1. Product definition
 
 Iluminar is an original Philippine news intelligence and media-framing platform. It is inspired by the useful story-comparison concept popularized by Ground News, but its product identity, terminology, analytical framework, source coverage, and context are designed for the Philippines. It must not reduce Philippine media to a copied Western Left / Center / Right scale.
@@ -59,7 +68,7 @@ Use the following five umbrella categories as the initial Philippine editorial-o
 - Permit `Unclassified`, `Insufficient Evidence`, `Mixed / Issue-Dependent`, and `Under Review` states. Never force a category when evidence is inadequate.
 - Do not assume an outlet, program, creator, or account shares the orientation of its owner, parent, network, or associated institution. Record relationships separately and assess editorial behavior independently.
 - Support issue-specific orientation profiles and time periods. A source may be critical on governance but aligned on another issue.
-- Do not use a single automated model output as a classification decision. Human review is required before a consequential public label is presented as established.
+- Do not use a single automated model output as a classification decision. Consequential public labels require the versioned decision policy, Evidence Ledger references, and Integrity review; owner escalation applies to restricted actions and adverse findings about identifiable people or organizations.
 - Show evidence, rationale, counterevidence, scope, confidence, assessment date, reviewer status, and history.
 - Do not infer orientation from a single article, headline, guest, quote, or political affiliation alone.
 - The sitting administration is time-dependent; preserve historical administrations and the date range used for every administration-relative assessment.
@@ -272,3 +281,46 @@ Define targets after baseline instrumentation and user research. Candidate measu
 ## 15. Open decisions
 
 See `docs/OPEN-DECISIONS.md`. Open questions must remain explicit; Copilot must not silently choose a methodology, legal interpretation, public classification, or threshold.
+
+## 16. Autonomous operating model
+
+This section supersedes assumptions that routine human editorial review is required.
+The owner is the sole human orchestrator; specialized agents perform routine research,
+verification, and analysis under versioned policy (ADR-006, ADR-007, ADR-008).
+
+### How an agent reaches a decision
+
+1. Frame the proposition or event and its scope.
+2. Gather evidence through scoped tools, preserving provenance and independence groups.
+3. Assess evidence quality, source reliability for the claim, independence, corroboration,
+   contradiction, temporal relevance, directness, and methodological uncertainty.
+4. Apply the versioned decision policy to reach Verified, Corroborated, Supported, Disputed,
+   Unverified, Inconclusive, Retracted, or Superseded.
+5. Pass Integrity review.
+6. Record the decision with evidence references, dimensions, methodology version, and rationale.
+
+### Evidence requirements
+
+Every consequential decision references Evidence Ledger records. Repetition of one origin is
+not corroboration. Primary sources are preferred but evaluated for authenticity and scope.
+Anonymous-source and social-media claims have separate requirements and cannot alone
+establish a verified outcome.
+
+### Contradictions, inconclusiveness, and reopening
+
+Strong contradictory evidence blocks a positive outcome. Insufficient evidence yields
+Unverified or Inconclusive rather than a forced conclusion. Assessments reopen when new
+evidence appears, temporal validity expires, a correction is issued, or a challenge is
+recorded. Reassessment appends a new decision generation.
+
+### Corrections, retractions, and methodology changes
+
+Corrections and retractions preserve the original record. A methodology change does not
+rewrite history: affected decisions are marked for reassessment and reproduced under the
+new version. No single overall truth score or publisher credibility score is permitted.
+
+### Preserved framework
+
+Publisher editorial orientation, editorial practice, article framing, claim assessment,
+ownership relationships, coverage diversity, and evidence quality remain separate
+dimensions with the existing Philippine-specific vocabulary.
