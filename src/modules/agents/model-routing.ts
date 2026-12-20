@@ -12,6 +12,12 @@ import {
   type ModelProviderAdapterStatus,
 } from "@/modules/agents/model";
 import { GemmaModelProvider } from "@/modules/agents/gemini-gemma";
+import {
+  checkSubqConnectivity,
+  createSubqSnapProviderFromEnvironment,
+  type SubqDecisionProvider,
+  type SubqHttpClient,
+} from "@/modules/agents/subq-snap";
 import type { ModelProvider } from "@/modules/agents/model";
 import { getConfigurationValue } from "@/modules/configuration/settings";
 import {
@@ -20,6 +26,7 @@ import {
 } from "@/modules/configuration/secrets";
 
 export const googleAiStudioProviderKey = "google_ai_studio";
+export const subqProviderKey = "subq";
 
 export class ModelCredentialUnavailableError extends Error {
   constructor(
@@ -93,6 +100,28 @@ export async function resolveGoogleAiStudioCredential(): Promise<ResolvedModelCr
     "no_credential",
     "No active encrypted credential and no GEMINI_API_KEY is configured",
   );
+}
+
+/**
+ * SubQ currently takes its key from the environment only. The value is for
+ * server-side adapter construction and must never be returned through an API,
+ * logged, or stored in a summary.
+ */
+export function resolveSubqCredential(): ResolvedModelCredential {
+  const environmentKey = process.env.SUBQ_API_KEY?.trim();
+  if (!environmentKey) {
+    throw new ModelCredentialUnavailableError(
+      subqProviderKey,
+      "no_credential",
+      "No SUBQ_API_KEY is configured",
+    );
+  }
+  return {
+    providerKey: subqProviderKey,
+    apiKey: environmentKey,
+    source: "environment",
+    credentialId: null,
+  };
 }
 
 /**
@@ -206,6 +235,7 @@ export async function testModelConnectivity(input: {
   providerKey: string;
   model: string;
   providerFactory?: ModelProviderFactory;
+  subqClient?: SubqHttpClient;
   timeoutSeconds?: number;
   now?: Date;
 }): Promise<ModelConnectivityResult> {
@@ -220,6 +250,46 @@ export async function testModelConnectivity(input: {
       detail:
         adapter?.reason ??
         `Model provider ${input.providerKey} is not implemented`,
+      usageRecorded: false,
+    };
+  }
+  if (input.providerKey === subqProviderKey) {
+    const modelIdentifier = input.model.trim() || null;
+    let apiKey: string | undefined;
+    if (!input.subqClient) {
+      try {
+        apiKey = resolveSubqCredential().apiKey;
+      } catch (error) {
+        const normalized = normalizeConnectivityError(error);
+        return {
+          providerKey: input.providerKey,
+          modelIdentifier,
+          status: normalized.status,
+          latencyMs: null,
+          detail: normalized.detail,
+          usageRecorded: false,
+        };
+      }
+    }
+    const connectivity = await checkSubqConnectivity({
+      apiKey,
+      model: modelIdentifier ?? undefined,
+      client: input.subqClient,
+      timeoutMs: Math.min(input.timeoutSeconds ?? 10, 30) * 1000,
+    });
+    return {
+      providerKey: input.providerKey,
+      modelIdentifier,
+      status:
+        connectivity.status === "ok"
+          ? "ok"
+          : connectivity.status === "not_configured" ||
+              connectivity.status === "authentication_failed"
+            ? "not_configured"
+            : "unavailable",
+      latencyMs: connectivity.latencyMs,
+      detail: connectivity.detail,
+      // The model listing endpoint consumes no decision quota.
       usageRecorded: false,
     };
   }
@@ -303,6 +373,52 @@ export async function testModelConnectivity(input: {
       usageRecorded: true,
     };
   }
+}
+
+export type AssignedModelProvider =
+  | {
+      providerKey: "google_ai_studio";
+      modelIdentifier: string;
+      model: ModelProvider;
+    }
+  | {
+      providerKey: "subq";
+      modelIdentifier: string;
+      decisionProvider: SubqDecisionProvider;
+    };
+
+/**
+ * Builds the provider a resolved assignment names. It never substitutes a
+ * different provider: an unimplemented assignment is a configuration error.
+ */
+export async function createAssignedProvider(
+  assignment: ModelAssignment,
+): Promise<AssignedModelProvider> {
+  if (assignment.providerKey === subqProviderKey) {
+    resolveSubqCredential();
+    return {
+      providerKey: "subq",
+      modelIdentifier: assignment.modelIdentifier,
+      decisionProvider: createSubqSnapProviderFromEnvironment({
+        modelIdentifier: assignment.modelIdentifier,
+      }),
+    };
+  }
+  if (assignment.providerKey === googleAiStudioProviderKey) {
+    const credential = await resolveGoogleAiStudioCredential();
+    return {
+      providerKey: "google_ai_studio",
+      modelIdentifier: assignment.modelIdentifier,
+      model: new GemmaModelProvider({
+        apiKey: credential.apiKey,
+        modelIdentifier: assignment.modelIdentifier,
+      }),
+    };
+  }
+  throw new ModelConfigurationError(
+    `Model provider ${assignment.providerKey} cannot serve ${assignment.taskCategory}`,
+    "provider_not_implemented",
+  );
 }
 
 export type { ModelCapabilities };
