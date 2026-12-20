@@ -15,6 +15,24 @@ const environmentSchema = z.object({
   NEWSAPIORG_KEY: z.string().min(1).optional(),
   FREENEWSAPIIO_KEY: z.string().min(1).optional(),
   NEWSDATAIO_KEY: z.string().min(1).optional(),
+  GEMINI_API_KEY: z.string().min(1).optional(),
+  GEMINI_MODEL: z.string().min(1).default("gemma-4-31b-it"),
+  AGENT_MAX_TOKENS_PER_REQUEST: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(4096),
+  AGENT_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(2048),
+  AGENT_MAX_REQUESTS_PER_TASK: z.coerce.number().int().positive().default(3),
+  AGENT_MAX_REQUESTS_PER_DAY: z.coerce.number().int().positive().default(100),
+  AGENT_MAX_TOKENS_PER_DAY: z.coerce.number().int().positive().default(200000),
+  AGENT_MAX_CONCURRENT_CALLS: z.coerce.number().int().positive().default(1),
+  AGENT_MODEL_TIMEOUT_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(5)
+    .max(120)
+    .default(30),
 });
 
 export const env = environmentSchema.parse(process.env);
