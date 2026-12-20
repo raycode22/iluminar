@@ -644,3 +644,77 @@ API keys are read only from `NEWSAPIORG_KEY`, `FREENEWSAPIIO_KEY`, and `NEWSDATA
 - FreeNewsAPI.io usage observed: 10 of 5,000 daily requests used, 4,990 remaining; daily reset and monthly window were displayed by the provider. This independently corroborates quota state outside response headers.
 - No API key was viewed, copied, generated, or rotated. Credential values were never displayed.
 - The NewsData.io dashboard was not accessible without a signed-in session (HTTP 401), and no NewsAPI.org account page was configured in this session. Those providers need the operator's own login for account-level setup.
+
+# Strategic Direction Transition — AI-Autonomous Architecture
+
+Documentation and planning only. No agent runtime, migration, or destructive change was implemented.
+
+## Documents inspected
+
+README, PRD, MEDIA-INTELLIGENCE-METHODOLOGY, TECHNICAL-ARCHITECTURE, DATA-MODEL, SECURITY-ARCHITECTURE, OPERATIONS, ROADMAP, OPEN-DECISIONS, CONTEXT, RULES, AGENTS, DEVELOPMENT-GOVERNANCE, AI-DEVELOPMENT-GOVERNANCE, TESTING-STRATEGY, DEFINITION-OF-DONE, API-STANDARDS, OBSERVABILITY, and ADRs 001–005.
+
+## Documents created
+
+- `docs/AI/AUTONOMOUS-OPERATING-MODEL.md`
+- `docs/AI/AGENT-ARCHITECTURE.md`
+- `docs/AI/TRUTH-AGENT.md`
+- `docs/AI/EVIDENCE-LEDGER.md`
+- `docs/AI/DECISION-POLICY.md`
+- `docs/AI/SECURITY-AND-PROMPT-INJECTION.md`
+- `docs/AI/OPERATIONS.md`
+- `docs/AI/AGENT-EVALUATION.md`
+- `docs/AI/MIGRATION-FROM-HUMAN-OPERATED.md`
+- `docs/adr/ADR-006-ai-autonomous-operating-model.md`
+- `docs/adr/ADR-007-truth-agent-orchestration.md`
+- `docs/adr/ADR-008-evidence-ledger.md`
+
+## Documents modified
+
+PRD (superseding note), TECHNICAL-ARCHITECTURE (proposed AI orchestration section), ROADMAP (autonomous sequence), OPEN-DECISIONS (agent/model/budget/autonomy questions), README (positioning), CONTEXT and RULES (operating model), AGENTS (current direction).
+
+## Superseded decisions
+
+- The assumption of a human editorial workforce performing routine review.
+- The human-operated Milestone 7.5 direction.
+- "AI features deferred until..." as a permanent architecture position; AI is now the operating model, while implementation remains incremental.
+- Per-decision human approval as the default gate for routine classifications, replaced by versioned machine decision policy, Integrity review, and owner-defined escalation.
+
+## Preserved
+
+All application code, migrations, records, RBAC, authentication, audit, ingestion, provider controls, robots/SSRF protections, metadata-only restrictions, publisher authorization records, and the no-AI-attribution repository governance. Existing human-review tables remain as escalation and audit records.
+
+## Proposed but not implemented
+
+Agent runtime, Truth Orchestrator, all eight specialized agents, Evidence Ledger tables, decision-policy engine, owner dashboard, model abstraction, evaluation harness, and any related migration or API.
+
+## Remaining documentation inconsistencies
+
+- PRD and methodology still contain human-review language outside the superseding note; they require a full section-by-section rewrite.
+- SECURITY-ARCHITECTURE and API-STANDARDS describe human editorial actors and need an agent-identity update.
+- UX-UI-DESIGN-SYSTEM and DEFINITION-OF-DONE do not yet describe agent operations.
+- DATA-MODEL does not yet define the Evidence Ledger or agent task records.
+- TESTING-STRATEGY does not yet define agent evaluation gates.
+
+## Verification
+
+`format:check`, `typecheck`, and `lint` passed. No application behavior changed, so the ingestion and security test suites were not re-run for this documentation-only milestone. No database operation, deployment, commit, or push occurred.
+
+# Milestone 0.2 — Autonomous Architecture Consistency and Readiness
+
+Documentation and planning only; no agent runtime, migration, or database operation was performed.
+
+## Deliverables
+
+- Added `docs/AI/AUTONOMY-POLICY.md` (four autonomy levels, per-agent tools, mutations, decision authority, escalation, retries, cost, audit).
+- Added `docs/AI/AUTONOMOUS-ROADMAP.md` (12 dependency-ordered milestones with objectives, scope, database/API/UI implications, agents, security, testing, acceptance, exclusions).
+- Added `docs/AI/CONSISTENCY-MATRIX.md` (document, previous requirement, updated requirement, resolution, remaining ambiguity).
+- Aligned PRD (section 16), Methodology (section 13), API Standards, Security Architecture, Data Model (proposed logical entities), Testing Strategy, Definition of Done, UX Design System, Operations scope, Technical Architecture, ADR-005, Rules, and Context.
+- Standardized terminology: one Truth Orchestrator plus seven specialized agents, with definitions for agent, orchestrator, task, tool, model provider, evidence record, decision, methodology, and evaluation.
+
+## Preserved
+
+Existing implementation, records, migrations, RBAC, authentication, audit, ingestion, provider controls and publisher authorization records. Repository publication governance and no-AI-attribution rules remain unchanged and are explicitly scoped in the matrix.
+
+## Remaining ambiguities
+
+Model provider selection, agent runtime target, Evidence Ledger schema, decision thresholds, service authentication, adverse-finding escalation, and evaluation datasets remain open in `docs/OPEN-DECISIONS.md`.
