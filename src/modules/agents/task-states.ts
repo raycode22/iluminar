@@ -21,7 +21,7 @@ const transitions: Record<AgentTaskStatus, AgentTaskStatus[]> = {
     "quota_exhausted",
     "cancelled",
   ],
-  retry_wait: ["queued", "cancelled", "failed"],
+  retry_wait: ["running", "queued", "cancelled", "failed"],
   quota_exhausted: ["queued", "cancelled"],
   succeeded: [],
   failed: ["queued"],
@@ -44,8 +44,18 @@ export function assertTransition(
   }
 }
 
+/**
+ * A status is terminal when no automatic progression remains. `failed` and
+ * `quota_exhausted` are terminal until an operator explicitly requeues or
+ * cancels them; `retry_wait` is not terminal because a worker will claim it.
+ */
 export function isTerminal(status: AgentTaskStatus): boolean {
-  return status === "succeeded" || status === "cancelled";
+  return (
+    status === "succeeded" ||
+    status === "cancelled" ||
+    status === "failed" ||
+    status === "quota_exhausted"
+  );
 }
 
 export type AgentErrorCategory =
