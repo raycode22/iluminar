@@ -8,6 +8,7 @@ import {
   validateMutationOrigin,
 } from "@/server/api";
 import { submitAgentTask } from "@/modules/agents/executor";
+import { redactSensitive } from "@/modules/agents/redaction";
 
 const submitSchema = z.object({
   taskType: z.string().trim().min(1).max(120),
@@ -27,7 +28,7 @@ const submitSchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const authorization = await requirePermission(request, "content.read");
+  const authorization = await requirePermission(request, "editorial.propose");
   if (!authorization.ok) return authorization.response;
   try {
     const [rows, [{ value: total }]] = await Promise.all([
@@ -41,8 +42,9 @@ export async function GET(request: Request) {
     return Response.json({
       data: rows.map((row) => ({
         ...row,
-        input: undefined,
-        output: undefined,
+        input: redactSensitive(row.input),
+        output: redactSensitive(row.output),
+        executionMetadata: redactSensitive(row.executionMetadata),
         leaseTokenHash: undefined,
       })),
       total,
@@ -59,7 +61,10 @@ export async function POST(request: Request) {
   if (!authorization.ok) return authorization.response;
   try {
     const body = submitSchema.parse(await request.json());
-    const result = await submitAgentTask(body);
+    const result = await submitAgentTask({
+      ...body,
+      initiatedByUserId: authorization.user.id,
+    });
     return Response.json(
       {
         data: {
