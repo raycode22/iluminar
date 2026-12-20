@@ -9,6 +9,7 @@ import {
 } from "@/app/api/admin/ai/providers/route";
 import { PATCH as patchProvider } from "@/app/api/admin/ai/providers/[credentialId]/route";
 import { POST as testProvider } from "@/app/api/admin/ai/providers/[credentialId]/test/route";
+import { PUT as putRouting } from "@/app/api/admin/ai/routing/route";
 import { hashPassword } from "@/modules/auth/password";
 import {
   SESSION_COOKIE,
@@ -17,6 +18,8 @@ import {
 } from "@/modules/auth/session";
 import {
   auditEvents,
+  configurationEntries,
+  configurationHistory,
   providerCredentials,
   sessions,
   users,
@@ -189,6 +192,121 @@ integrationDescribe("AI provider credential administration", () => {
       await testDb
         .delete(users)
         .where(inArray(users.id, [administrator.userId]));
+    }
+  });
+
+  it("accepts SubQ credentials and reports honest connectivity", async () => {
+    if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    const administrator = await createAdministratorSession();
+    const plaintext = `subq-test-${randomUUID()}`;
+    let credentialId: string | undefined;
+    // Keep the probe local: an unroutable address fails fast without any
+    // external request, so the test never depends on SubQ availability.
+    const previousBaseUrl = process.env.SUBQ_BASE_URL;
+    process.env.SUBQ_BASE_URL = "http://127.0.0.1:9";
+
+    try {
+      const created = await createProvider(
+        jsonRequest(
+          "http://localhost/api/admin/ai/providers",
+          "POST",
+          administrator.headers,
+          {
+            providerKey: "subq",
+            label: "SubQ Snap decision key",
+            apiKey: plaintext,
+          },
+        ),
+      );
+      expect(created.status).toBe(201);
+      const createdText = await created.text();
+      expect(createdText).not.toContain(plaintext);
+      for (const forbidden of ["ciphertext", "nonce", "authTag"]) {
+        expect(createdText).not.toContain(forbidden);
+      }
+      const createdBody = JSON.parse(createdText) as {
+        data: { id: string; providerKey: string; adapterImplemented: boolean };
+      };
+      credentialId = createdBody.data.id;
+      expect(createdBody.data).toMatchObject({
+        providerKey: "subq",
+        adapterImplemented: true,
+      });
+
+      const tested = await testProvider(
+        jsonRequest(
+          `http://localhost/api/admin/ai/providers/${credentialId}/test`,
+          "POST",
+          administrator.headers,
+        ),
+        { params: Promise.resolve({ credentialId }) },
+      );
+      expect(tested.status).toBe(200);
+      const testedText = await tested.text();
+      expect(testedText).not.toContain(plaintext);
+      for (const forbidden of ["ciphertext", "nonce", "authTag"]) {
+        expect(testedText).not.toContain(forbidden);
+      }
+      // The local probe cannot reach the unroutable address, so the honest
+      // result is unavailable rather than a fabricated success.
+      expect(JSON.parse(testedText)).toMatchObject({
+        data: { status: "unavailable" },
+      });
+
+      const [readAudit] = await testDb
+        .select()
+        .from(auditEvents)
+        .where(
+          and(
+            eq(auditEvents.action, "secrets.read"),
+            eq(auditEvents.targetId, credentialId),
+          ),
+        );
+      expect(readAudit?.metadata).toMatchObject({ providerKey: "subq" });
+      expect(JSON.stringify(readAudit?.metadata)).not.toContain(plaintext);
+
+      const routing = await putRouting(
+        jsonRequest(
+          "http://localhost/api/admin/ai/routing",
+          "PUT",
+          administrator.headers,
+          {
+            tasks: {
+              article_framing: { provider: "subq", model: "subq-snap-1.3" },
+            },
+            changeReason: "SubQ integration test",
+          },
+        ),
+      );
+      expect(routing.status).toBe(200);
+    } finally {
+      if (credentialId) {
+        await testDb
+          .delete(auditEvents)
+          .where(eq(auditEvents.targetId, credentialId));
+        await testDb
+          .delete(providerCredentials)
+          .where(eq(providerCredentials.id, credentialId));
+      }
+      await testDb
+        .update(configurationEntries)
+        .set({ updatedByUserId: null })
+        .where(eq(configurationEntries.updatedByUserId, administrator.userId));
+      await testDb
+        .update(configurationHistory)
+        .set({ actorUserId: null })
+        .where(eq(configurationHistory.actorUserId, administrator.userId));
+      await testDb
+        .delete(auditEvents)
+        .where(eq(auditEvents.actorUserId, administrator.userId));
+      await testDb
+        .delete(users)
+        .where(inArray(users.id, [administrator.userId]));
+      if (previousBaseUrl === undefined) {
+        delete process.env.SUBQ_BASE_URL;
+      } else {
+        process.env.SUBQ_BASE_URL = previousBaseUrl;
+      }
     }
   });
 
