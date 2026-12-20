@@ -23,20 +23,22 @@ test("homepage renders the news shell and a theme toggle", async ({ page }) => {
     "href",
     /\/favicon\.ico/,
   );
-  await expect(page.locator("nav .nav-icon")).toHaveCount(5);
+  await expect(page.locator("nav .nav-icon")).toHaveCount(6);
   await expect(page.locator("nav .nav-icon").first()).toHaveAttribute(
     "src",
     /cdn\.jsdelivr\.net\/npm\/@fluentui\/svg-icons@1\.1\.348/,
   );
-  await expect(page.locator("body")).toHaveCSS(
-    "font-family",
-    /Atkinson Hyperlegible/,
-  );
+  await expect(page.locator("body")).toHaveCSS("font-family", /Manrope/);
 
-  await page.getByRole("button", { name: "Switch to dark theme" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page
+    .getByRole("button", { name: "Switch to Iluminar Dark theme" })
+    .click();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    "iluminar-dark",
+  );
   await expect(
-    page.getByRole("button", { name: "Switch to light theme" }),
+    page.getByRole("button", { name: "Switch to Iluminar Light theme" }),
   ).toBeVisible();
 });
 
@@ -48,15 +50,21 @@ test("settings page persists theme and density preferences", async ({
   await expect(
     page.getByRole("heading", { name: "Make Iluminar yours" }),
   ).toBeVisible();
-  await page.getByRole("radio", { name: /Nord/ }).check();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+  await page.getByRole("radio", { name: /Coastal Sage/ }).check();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    "coastal-sage",
+  );
   await page.getByRole("radio", { name: /Compact/ }).check();
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
 
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "nord");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    "coastal-sage",
+  );
   await expect(page.locator("html")).toHaveAttribute("data-density", "compact");
-  await expect(page.getByRole("radio", { name: /Nord/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Coastal Sage/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /Compact/ })).toBeChecked();
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -134,11 +142,83 @@ test("source registry exposes searchable directory and verification state", asyn
 test("analytical routes show empty states while demo views remain explicit", async ({
   page,
 }) => {
-  for (const path of ["/framing", "/ownership", "/claims"]) {
+  for (const path of ["/ownership", "/claims"]) {
     await page.goto(path);
     await expect(
       page.getByText("No assessed records", { exact: true }).first(),
     ).toBeVisible();
+  }
+
+  await page.goto("/framing");
+  await expect(
+    page.getByRole("heading", { name: "Headline and framing matrix" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("machine-generated drafts", { exact: false }).first(),
+  ).toBeVisible();
+});
+
+test("admin area redirects unauthenticated visitors to the labeled login page", async ({
+  page,
+}) => {
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+  await expect(
+    page.getByRole("heading", { name: "Sign in", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(page.locator("input[type='password']")).toHaveValue("");
+
+  await page.goto("/admin/ai-providers");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/news-providers");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/users");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/sources");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/ingestion");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/review");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/security");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/agents");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/analysis");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/system-settings");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+});
+
+test("analytical pages state question, data, availability, and limitation", async ({
+  page,
+}) => {
+  for (const path of ["/framing", "/coverage", "/ownership", "/claims"]) {
+    await page.goto(path);
+    const layer = page
+      .getByRole("region", { name: /analytical layer/ })
+      .first();
+    await expect(layer).toBeVisible();
+    for (const label of [
+      "Question",
+      "Data it needs",
+      "Available now",
+      "Limitation",
+    ]) {
+      await expect(layer.getByText(label, { exact: true })).toBeVisible();
+    }
   }
 
   await page.goto("/coverage");
@@ -169,6 +249,17 @@ test("analytical routes show empty states while demo views remain explicit", asy
 
   await page.goto("/demo/stories");
   await expect(page.getByText("Coverage timeline").first()).toBeVisible();
+  const framingLink = page
+    .getByRole("link", { name: "Compare headlines and framing" })
+    .first();
+  await expect(framingLink).toHaveAttribute("href", /^\/demo\/framing#story-/);
+  await framingLink.click();
+  await expect(page).toHaveURL(/\/demo\/framing#story-/);
+
+  await page.goto("/demo");
+  await expect(
+    page.getByRole("link", { name: "Story coverage comparison" }),
+  ).toHaveAttribute("href", "/demo/stories");
 });
 
 test("protected editorial API rejects unauthenticated mutations", async ({
@@ -234,7 +325,7 @@ test("every protected mutation route rejects unauthenticated requests", async ({
   request,
 }) => {
   const protectedMutations: Array<{
-    method: "POST" | "PATCH";
+    method: "POST" | "PATCH" | "DELETE";
     path: string;
   }> = [
     { method: "POST", path: "/api/admin/users" },
@@ -292,6 +383,15 @@ test("every protected mutation route rejects unauthenticated requests", async ({
       method: "POST",
       path: "/api/stories/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/correction",
     },
+    { method: "POST", path: "/api/agents/tasks" },
+    {
+      method: "POST",
+      path: "/api/articles/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/framing-analysis",
+    },
+    {
+      method: "DELETE",
+      path: "/api/agents/tasks/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+    },
   ];
 
   for (const mutation of protectedMutations) {
@@ -317,6 +417,8 @@ test("ingestion operations require authentication", async ({ request }) => {
     "/api/admin/audit",
     "/api/sources/9f19dfe4-5eae-47e1-a36f-6cf463d8028f/metadata",
     "/api/onboarding/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
+    "/api/agents/tasks",
+    "/api/agents/tasks/9f19dfe4-5eae-47e1-a36f-6cf463d8028f",
   ]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(401);
@@ -402,9 +504,7 @@ test("real article registry shows empty and populated states separately from syn
   );
   await page.getByRole("searchbox", { name: "Search" }).fill("nothing");
   await expect(page.getByText("No ingested articles")).toBeVisible();
-  await expect(
-    page.getByText("No real articles have been ingested yet"),
-  ).toBeVisible();
+  await expect(page.getByText("No articles match these filters")).toBeVisible();
 });
 
 test("story page separates real ingested stories from the synthetic demonstration", async ({
@@ -504,19 +604,94 @@ test("media landscape distinguishes registered, verified, authorized, and indepe
   ]) {
     await expect(page.getByText(label, { exact: true })).toBeVisible();
   }
+  await expect(
+    page.getByRole("heading", { name: "Regional and language representation" }),
+  ).toBeVisible();
+  await expect(page.getByText("Source endpoints in this view")).toBeVisible();
+  await expect(
+    page.getByText("With a recorded geographic focus"),
+  ).toBeVisible();
+  await expect(page.getByText("With a recorded language")).toBeVisible();
+  await expect(page.getByText(/denominator: \d+/)).toBeVisible();
+});
+
+test("methodology explains separate layers and stated limits", async ({
+  page,
+}) => {
+  await page.goto("/methodology");
+  await expect(
+    page.getByRole("heading", {
+      name: "How Iluminar reads the news",
+      level: 1,
+    }),
+  ).toBeVisible();
+  for (const title of [
+    "Three layers, three questions",
+    "Eight analytical dimensions",
+    "Five orientation umbrellas",
+    "What the numbers can and cannot say",
+    "What is unavailable in this deployment",
+  ]) {
+    await expect(page.getByText(title, { exact: true })).toBeVisible();
+  }
+  for (const href of [
+    "/landscape",
+    "/coverage",
+    "/framing",
+    "/ownership",
+    "/claims",
+  ]) {
+    await expect(page.locator(`main a[href='${href}']`).first()).toBeVisible();
+  }
+  await expect(
+    page
+      .getByRole("navigation", { name: "Explore Iluminar" })
+      .getByRole("link", { name: "Methodology" }),
+  ).toBeVisible();
 });
 
 test("coverage discloses publisher denominators without unsupported percentages", async ({
   page,
 }) => {
   await page.goto("/coverage");
-  await expect(page.getByText("Unique publisher outlets")).toBeVisible();
+  await expect(
+    page.getByText("Registered publisher identities", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Attribution-only names without registered identity", {
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(page.getByText("Parent publishing groups")).toBeVisible();
   await expect(page.getByText("Independent publishers")).toBeVisible();
   await expect(page.getByText("Not configured")).toBeVisible();
   await expect(
     page.getByText("Percentages are withheld", { exact: false }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Observed sample distribution" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Denominator: unique article observations"),
+  ).toBeVisible();
+  await expect(page.getByText("Time window", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Unique publishers", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Excluded observations", { exact: true }),
+  ).toBeVisible();
+  if ((await page.getByText("observed sample share").count()) > 0) {
+    await expect(
+      page.getByRole("heading", { name: "Concentration" }),
+    ).toBeVisible();
+    await expect(page.getByText("Publishers needed for 50%")).toBeVisible();
+    await expect(page.getByText(/of \d+ observations/).first()).toBeVisible();
+  } else {
+    await expect(
+      page.getByText("No observations in this window"),
+    ).toBeVisible();
+  }
 });
 
 test("story comparison shows coverage metadata and correction controls", async ({
@@ -551,12 +726,31 @@ test("article card opens the reader record with provenance and honest analysis s
     title.slice(0, 24),
   );
   await expect(page.getByText("What Iluminar recorded")).toBeVisible();
-  await expect(page.getByText("Article framing: not assessed")).toBeVisible();
+  const glance = page.getByRole("navigation", { name: "Analysis at a glance" });
+  await expect(glance).toBeVisible();
+  for (const label of [
+    "Philippine relevance",
+    "Framing analysis",
+    "Story membership",
+    "Provider provenance",
+    "Publisher identity",
+  ]) {
+    await expect(glance.getByText(label, { exact: true })).toBeVisible();
+  }
+  await expect(
+    glance.getByRole("link", { name: /Framing analysis/ }),
+  ).toHaveAttribute("href", "#framing-details");
+  await expect(
+    glance.getByRole("link", { name: /Philippine relevance/ }),
+  ).toHaveAttribute("href", "#relevance-details");
+  await expect(page.getByText("Framing analysis: not run")).toBeVisible();
   await expect(page.getByText("Claims and evidence: not linked")).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Read at publisher" }),
   ).toBeVisible();
-  await expect(page.getByText("At a glance")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "At a glance", exact: true }),
+  ).toBeVisible();
 });
 
 test("category index links to a filtered article feed", async ({ page }) => {
@@ -575,44 +769,149 @@ test("category index links to a filtered article feed", async ({ page }) => {
   await expect(page.getByLabel("Category")).toHaveValue(/.+/);
 });
 
-test("search finds stored content and explains empty results", async ({
+test("publisher index discloses attribution limits and links to a profile", async ({
+  page,
+}) => {
+  await page.goto("/publishers");
+  await expect(
+    page.getByRole("heading", { name: "Publishers", level: 1 }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Provider-attributed names are not verified identities"),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Primary navigation" })
+      .getByRole("link", { name: "Publishers" }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("navigation", { name: "Explore Iluminar" })
+      .getByRole("link", {
+        name: "Publishers",
+      }),
+  ).toBeVisible();
+
+  const profileLink = page
+    .locator(".publisher-list a[href^='/publishers/']")
+    .first();
+  if ((await profileLink.count()) > 0) {
+    await profileLink.click();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(
+      page.getByText("Provider-attributed names are not verified identities"),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Search stored records" }),
+    ).toHaveAttribute("href", /^\/search\?q=/);
+  } else {
+    await expect(
+      page.getByText("No publishers in the collected sample yet"),
+    ).toBeVisible();
+  }
+
+  await page.goto("/publishers/no-such-observed-publisher");
+  await expect(page.getByText("Page not found")).toBeVisible();
+});
+
+test("search finds stored content, preserves filters, and explains empty results", async ({
   page,
 }) => {
   await page.goto("/search");
   await expect(page.getByText("Search the collected sample")).toBeVisible();
+  await expect(page.getByLabel("Category")).toBeVisible();
+  await expect(page.getByLabel("Published from")).toBeVisible();
+  await expect(page.getByLabel("Published to")).toBeVisible();
 
   await page
     .getByRole("searchbox", { name: "Search news" })
     .fill("Proclamation");
-  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByRole("heading", { name: "Articles" })).toBeVisible();
   await expect(page.locator(".news-card").first()).toBeVisible();
+  await expect(page.locator("[aria-label='Active filters']")).toBeVisible();
+  await expect(
+    page
+      .locator("[aria-label='Active filters']")
+      .getByText("Query: Proclamation"),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Clear all" })).toBeVisible();
+
+  const category = page.getByLabel("Category");
+  const categoryValues = await category
+    .locator("option")
+    .evaluateAll((options) =>
+      options
+        .map((option) =>
+          option instanceof HTMLOptionElement ? option.value : "",
+        )
+        .filter(Boolean),
+    );
+  if (categoryValues.length > 0) {
+    await category.selectOption(categoryValues[0]);
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page).toHaveURL(/q=Proclamation/);
+    await expect(page).toHaveURL(/category=/);
+    await expect(
+      page.locator("[aria-label='Active filters']").getByText(/Category:/),
+    ).toBeVisible();
+  }
 
   await page
     .getByRole("searchbox", { name: "Search news" })
     .fill("zzzz-no-such-term");
-  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page.getByText("No articles match")).toBeVisible();
 });
 
 test("reader pages do not overflow at mobile width", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const path of [
-    "/",
-    "/articles",
-    "/stories",
-    "/categories",
-    "/search?q=delivery",
-    "/landscape",
-  ]) {
-    await page.goto(path);
-    if (path === "/articles") {
-      await expect(page.locator(".news-card").first()).toBeVisible();
-    }
+  const checkOverflow = async (path: string) => {
     const widths = await page.evaluate(() => ({
       document: document.documentElement.scrollWidth,
       viewport: document.documentElement.clientWidth,
     }));
     expect(widths.document, path).toBeLessThanOrEqual(widths.viewport);
+  };
+
+  for (const path of [
+    "/",
+    "/articles",
+    "/stories",
+    "/categories",
+    "/publishers",
+    "/methodology",
+    "/search?q=delivery",
+    "/landscape",
+    "/coverage",
+  ]) {
+    await page.goto(path);
+    if (path === "/articles") {
+      await expect(page.locator(".news-card").first()).toBeVisible();
+    }
+    await checkOverflow(path);
   }
+
+  await page.goto("/articles");
+  await page.locator(".news-card h3 a").first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await checkOverflow("article detail");
+
+  await page.goto("/publishers");
+  const publisherProfileHref = await page
+    .locator(".publisher-list a[href^='/publishers/']")
+    .first()
+    .getAttribute("href");
+  if (publisherProfileHref) {
+    await page.goto(publisherProfileHref);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await checkOverflow("publisher profile");
+  }
+
+  await page.goto("/stories");
+  await page.locator(".story-card a[href^='/stories/']").first().click();
+  await expect(
+    page.getByRole("heading", { name: "Coverage in this sample" }),
+  ).toBeVisible();
+  await checkOverflow("story detail");
 });
