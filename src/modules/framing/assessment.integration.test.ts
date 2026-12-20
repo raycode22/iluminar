@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/server/db/schema";
 import {
   agentCallReservations,
+  configurationEntries,
+  configurationHistory,
   agentUsageRecords,
   auditEvents,
   contentItems,
@@ -20,6 +22,7 @@ import {
 } from "@/server/db/schema";
 import {
   analyzeArticleFraming,
+  composeSubqFraming,
   getArticleFramingView,
 } from "@/modules/framing/assessment";
 import {
@@ -33,8 +36,16 @@ import { readDailyModelUsage } from "@/modules/agents/executor";
 import { reserveModelCall } from "@/modules/agents/concurrency";
 import {
   ModelInvocationError,
+  modelProviderRegistry,
+  type ModelAssignment,
   type ModelProvider,
 } from "@/modules/agents/model";
+import type {
+  SubqAnswers,
+  SubqDecisionProvider,
+  SubqDecisionRequest,
+} from "@/modules/agents/subq-snap";
+import { extractFramingSignals } from "@/modules/framing/signals";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const client = databaseUrl ? postgres(databaseUrl, { max: 4 }) : null;
@@ -48,6 +59,114 @@ const limits = {
   maxTokensPerDay: 100_000_000,
   maxConcurrentCalls: 1,
 };
+
+const googleAssignment: ModelAssignment = {
+  taskCategory: "article_framing",
+  providerKey: "google_ai_studio",
+  modelIdentifier: "gemma-4-31b-it",
+  capabilities: modelProviderRegistry.google_ai_studio.capabilities!,
+};
+
+const subqAssignment: ModelAssignment = {
+  taskCategory: "article_framing",
+  providerKey: "subq",
+  modelIdentifier: "subq-snap-1.3",
+  capabilities: modelProviderRegistry.subq.capabilities!,
+};
+
+const subqAnswers: SubqAnswers = {
+  insufficient_information: { type: "noul", noul: 0.15 },
+  tone: {
+    type: "choice",
+    choice: "critical",
+    probabilities: {
+      neutral: 0.1,
+      measured: 0.1,
+      critical: 0.7,
+      supportive: 0.02,
+      alarmed: 0.05,
+      mixed: 0.02,
+      insufficient_information: 0.01,
+    },
+    confidence: 0.7,
+  },
+  headline_intensity: {
+    type: "choice",
+    choice: "moderate",
+    probabilities: {
+      low: 0.2,
+      moderate: 0.6,
+      high: 0.15,
+      insufficient_information: 0.05,
+    },
+    confidence: 0.6,
+  },
+  administration_stance: {
+    type: "choice",
+    choice: "policy_specific",
+    probabilities: {
+      administration_critical: 0.2,
+      opposition_aligned: 0.1,
+      pro_administration: 0.1,
+      policy_specific: 0.5,
+      neutral_or_mixed: 0.05,
+      not_stated: 0.05,
+    },
+    confidence: 0.5,
+  },
+  political_stance: {
+    type: "choice",
+    choice: "not_stated",
+    probabilities: {
+      grassroots_progressive_left: 0.05,
+      opposition_administration_critical: 0.1,
+      institutional_corporate_center: 0.05,
+      establishment_pro_administration: 0.05,
+      populist_factional_partisan: 0.05,
+      mixed_issue_dependent: 0.1,
+      not_stated: 0.55,
+      insufficient_information: 0.05,
+    },
+    confidence: 0.55,
+  },
+  confidence: {
+    type: "score",
+    score: 6.3,
+    legend: {
+      "0": "No confidence",
+      "1": "Very low",
+      "2": "Low",
+      "3": "Low to moderate",
+      "4": "Moderate",
+      "5": "Moderate",
+      "6": "Moderately high",
+      "7": "High",
+      "8": "Very high",
+      "9": "Very high",
+    },
+    probabilities: { "5": 0.1, "6": 0.6, "7": 0.3 },
+    confidence: 0.65,
+  },
+};
+
+function fakeDecisionProvider(answers: SubqAnswers = subqAnswers) {
+  const requests: SubqDecisionRequest[] = [];
+  const provider: SubqDecisionProvider = {
+    provider: "subq",
+    modelIdentifier: "subq-snap-1.3",
+    async decide(request) {
+      requests.push(request);
+      return {
+        provider: "subq",
+        modelIdentifier: "subq-snap-1.3",
+        answers,
+        usage: { inputTokens: 200, outputTokens: 0, totalTokens: 200 },
+        metadata: { store: false },
+      };
+    },
+  };
+  return { provider, requests: () => requests };
+}
 
 const validOutput = JSON.stringify({
   tone: "critical",
@@ -183,6 +302,16 @@ async function cleanupGraph(graph: {
 }
 
 integrationDescribe("article framing analysis", () => {
+  // Usage and reservations are global across the shared test database, so
+  // this file starts from a clean budget state to stay order-independent.
+  beforeAll(async () => {
+    if (!testDb) return;
+    await testDb.delete(agentUsageRecords);
+    await testDb.delete(agentCallReservations);
+    await testDb.delete(configurationHistory);
+    await testDb.delete(configurationEntries);
+  });
+
   it("stores a versioned assessment, evidence basis, usage, and audit trail", async () => {
     if (!testDb) throw new Error("TEST_DATABASE_URL is required");
     const graph = await createArticleGraph("Framing integration article");
@@ -410,6 +539,173 @@ integrationDescribe("article framing analysis", () => {
       });
       expect(result.status).toBe("created");
       expect(second.calls()).toBe(1);
+    } finally {
+      await cleanupGraph(graph);
+    }
+  });
+
+  it("stores SubQ decision provenance and composes the interpretation deterministically", async () => {
+    if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    const graph = await createArticleGraph("SubQ framing article");
+    try {
+      const { provider, requests } = fakeDecisionProvider();
+      const result = await analyzeArticleFraming({
+        contentItemId: graph.article.id,
+        decisionProvider: provider,
+        assignment: subqAssignment,
+        limits,
+      });
+      expect(result.status).toBe("created");
+      expect(requests()).toHaveLength(1);
+      expect(requests()[0]).toMatchObject({
+        model: "subq-snap-1.3",
+        state: expect.stringContaining("SubQ framing article"),
+      });
+      // store is omitted so the adapter applies its store:false default.
+      expect(requests()[0]?.store).toBeUndefined();
+
+      const view = await getArticleFramingView(graph.article.id);
+      if (view.state !== "available") throw new Error("Expected an assessment");
+      expect(view.observations.provider).toBe("subq");
+      expect(view.observations.modelIdentifier).toBe("subq-snap-1.3");
+      expect(view.observations.decision).toMatchObject({
+        provider: "subq",
+        request: { model: "subq-snap-1.3", store: false },
+        answers: {
+          tone: {
+            type: "choice",
+            choice: "critical",
+            probabilities: { critical: 0.7 },
+            confidence: 0.7,
+          },
+          confidence: { type: "score", score: 6.3 },
+        },
+        derivation: { method: "deterministic_composition" },
+      });
+      expect(view.observations.interpretation.tone).toBe("critical");
+      expect(
+        view.observations.interpretation.narrativeFraming.every((line) =>
+          line.startsWith("Derived:"),
+        ),
+      ).toBe(true);
+      expect(view.observations.interpretation.stanceBasis).toMatch(
+        /^Derived text, not model prose:/,
+      );
+      expect(view.observations.interpretation.confidence).toBe(70);
+
+      const [usage] = await testDb
+        .select()
+        .from(agentUsageRecords)
+        .where(eq(agentUsageRecords.provider, "subq"))
+        .orderBy(desc(agentUsageRecords.recordedAt))
+        .limit(1);
+      expect(usage).toMatchObject({ inputTokens: 200, outputTokens: 0 });
+    } finally {
+      await cleanupGraph(graph);
+    }
+  });
+
+  it("composes the same interpretation for the same decision answers", () => {
+    const signals = extractFramingSignals({
+      title: "Terminal closed after inspectors found damage",
+      excerpt:
+        "The ferry terminal closed after inspectors found structural damage.",
+    });
+    const first = composeSubqFraming({ answers: subqAnswers, signals });
+    const second = composeSubqFraming({ answers: subqAnswers, signals });
+    expect(second).toEqual(first);
+  });
+
+  it("returns the cached SubQ assessment without a second decision call", async () => {
+    if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    const graph = await createArticleGraph("SubQ framing cache article");
+    try {
+      const first = fakeDecisionProvider();
+      expect(
+        (
+          await analyzeArticleFraming({
+            contentItemId: graph.article.id,
+            decisionProvider: first.provider,
+            assignment: subqAssignment,
+            limits,
+          })
+        ).status,
+      ).toBe("created");
+      const second = fakeDecisionProvider();
+      const cached = await analyzeArticleFraming({
+        contentItemId: graph.article.id,
+        decisionProvider: second.provider,
+        assignment: subqAssignment,
+        limits,
+      });
+      expect(cached.status).toBe("cached");
+      expect(second.requests()).toHaveLength(0);
+    } finally {
+      await cleanupGraph(graph);
+    }
+  });
+
+  it("does not fall back to the text model when the SubQ assignment fails", async () => {
+    if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    const graph = await createArticleGraph("SubQ framing no fallback article");
+    try {
+      let textCalls = 0;
+      const textModel: ModelProvider = {
+        provider: "fake",
+        modelIdentifier: "fake-gemma-framing",
+        async generate() {
+          textCalls += 1;
+          throw new Error("The text model must not be called");
+        },
+      };
+      const failing: SubqDecisionProvider = {
+        provider: "subq",
+        modelIdentifier: "subq-snap-1.3",
+        async decide() {
+          throw new ModelInvocationError(
+            "SubQ is unavailable",
+            "unavailable",
+            503,
+          );
+        },
+      };
+      await expect(
+        analyzeArticleFraming({
+          contentItemId: graph.article.id,
+          model: textModel,
+          decisionProvider: failing,
+          assignment: subqAssignment,
+          limits,
+        }),
+      ).rejects.toMatchObject({ category: "unavailable" });
+      expect(textCalls).toBe(0);
+    } finally {
+      await cleanupGraph(graph);
+    }
+  });
+
+  it("does not use a decision provider for a Google AI Studio assignment", async () => {
+    if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    const graph = await createArticleGraph("Google framing assignment article");
+    try {
+      let decisionCalls = 0;
+      const decisionProvider: SubqDecisionProvider = {
+        provider: "subq",
+        modelIdentifier: "subq-snap-1.3",
+        async decide() {
+          decisionCalls += 1;
+          throw new Error("The decision provider must not be called");
+        },
+      };
+      await expect(
+        analyzeArticleFraming({
+          contentItemId: graph.article.id,
+          decisionProvider,
+          assignment: googleAssignment,
+          limits,
+        }),
+      ).rejects.toThrow(/text model provider/i);
+      expect(decisionCalls).toBe(0);
     } finally {
       await cleanupGraph(graph);
     }
