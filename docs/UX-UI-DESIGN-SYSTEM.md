@@ -86,3 +86,19 @@ Target WCAG 2.2 AA. Check contrast, keyboard navigation, focus order, accessible
 - Uncertainty, unclassified, low-sample, and stale-data states are visible.
 - No critical contrast failure; no color-only status.
 - Layout remains usable at narrow viewports and zoom.
+
+## Owner operations dashboard
+
+The owner-facing operations view supports autonomous operation without per-decision
+approval. It shows agent status, active investigations, task queues, completed and failed
+tasks, evidence activity, claim assessments, unresolved contradictions, source
+intelligence updates, decision history, evaluation results, model usage and cost, quota,
+security events, agent failures, and reopened assessments.
+
+Every decision must be inspectable: the agent, task, model and methodology versions, the
+evidence used, the dimensions, the rationale, and any later correction. Internal AI
+assessments are visually distinct from publicly displayed conclusions. Controls are
+pause, resume, constrain, and escalate, not approve-every-item.
+
+Accessibility, responsive behavior, theme and density support follow the existing design
+system.
