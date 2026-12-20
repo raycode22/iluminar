@@ -157,6 +157,23 @@ integrationDescribe("user administration", () => {
 
   it("refuses to demote or deactivate the last active administrator", async () => {
     if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    // Other files in the shared test database may leave administrators behind.
+    // Park them for the duration of this scenario and restore them after.
+    const parked = await testDb
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.role, "administrator"), eq(users.status, "active")));
+    if (parked.length > 0) {
+      await testDb
+        .update(users)
+        .set({ status: "deactivated" })
+        .where(
+          inArray(
+            users.id,
+            parked.map((row) => row.id),
+          ),
+        );
+    }
     expect(await activeAdministratorCount()).toBe(0);
     const administrator = await createUser({ role: "administrator" });
     const actor = administrator;
@@ -187,6 +204,17 @@ integrationDescribe("user administration", () => {
       });
     } finally {
       await cleanup([administrator.id]);
+      if (parked.length > 0) {
+        await testDb
+          .update(users)
+          .set({ status: "active" })
+          .where(
+            inArray(
+              users.id,
+              parked.map((row) => row.id),
+            ),
+          );
+      }
     }
   });
 
