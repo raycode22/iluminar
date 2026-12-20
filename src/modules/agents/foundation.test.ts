@@ -3,6 +3,7 @@ import {
   canTransition,
   classifyAgentError,
   isRetryable,
+  isTerminal,
   retryDelayMs,
 } from "@/modules/agents/task-states";
 import { authorizeToolInvocation } from "@/modules/agents/tool-authorization";
@@ -16,6 +17,17 @@ describe("agent task lifecycle", () => {
     expect(canTransition("succeeded", "running")).toBe(false);
     expect(canTransition("cancelled", "queued")).toBe(false);
     expect(canTransition("retry_wait", "queued")).toBe(true);
+  });
+
+  it("treats failed and quota-exhausted tasks as terminal until requeued", () => {
+    expect(isTerminal("succeeded")).toBe(true);
+    expect(isTerminal("cancelled")).toBe(true);
+    expect(isTerminal("failed")).toBe(true);
+    expect(isTerminal("quota_exhausted")).toBe(true);
+    expect(isTerminal("pending")).toBe(false);
+    expect(isTerminal("queued")).toBe(false);
+    expect(isTerminal("running")).toBe(false);
+    expect(isTerminal("retry_wait")).toBe(false);
   });
 
   it("classifies errors and retries only recoverable ones", () => {
