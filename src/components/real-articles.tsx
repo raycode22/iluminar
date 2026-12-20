@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { z } from "zod";
+import { ArticleCard } from "@/components/reader";
+import { displayCategory } from "@/lib/presentation";
 
 const articleSchema = z.object({
   id: z.string().uuid(),
@@ -14,6 +15,8 @@ const articleSchema = z.object({
   permittedExcerpt: z.string().nullable(),
   language: z.string().nullable(),
   category: z.string().nullable(),
+  imageUrl: z.string().nullable().optional(),
+  relevanceClassification: z.string().nullable().optional(),
   publisherName: z.string(),
   endpointUrl: z.string(),
   storyId: z.string().uuid().nullable(),
@@ -38,35 +41,18 @@ const responseSchema = z.object({
   }),
 });
 
-export function formatPhilippineDateTime(value: string | null) {
-  if (!value) return "Date not supplied";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Date unavailable";
-  return new Intl.DateTimeFormat("en-PH", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Manila",
-  }).format(date);
-}
-
-function safeHttpUrl(value: string): string | null {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.toString()
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 export function RealArticles({
   initialSearch = "",
+  initialCategory = "",
+  categories = [],
 }: {
   initialSearch?: string;
+  initialCategory?: string;
+  categories?: string[];
 }) {
   const [search, setSearch] = useState(initialSearch);
   const [source, setSource] = useState("");
+  const [category, setCategory] = useState(initialCategory);
   const [publishedFrom, setPublishedFrom] = useState("");
   const [publishedTo, setPublishedTo] = useState("");
   const [page, setPage] = useState(1);
@@ -83,10 +69,11 @@ export function RealArticles({
     async (signal?: AbortSignal) => {
       const params = new URLSearchParams({
         page: String(page),
-        pageSize: "20",
+        pageSize: "18",
       });
       if (search.trim()) params.set("search", search.trim());
       if (source) params.set("source", source);
+      if (category) params.set("category", category);
       if (publishedFrom) {
         params.set("publishedFrom", new Date(publishedFrom).toISOString());
       }
@@ -110,7 +97,7 @@ export function RealArticles({
       }
       return responseSchema.parse(body);
     },
-    [page, publishedFrom, publishedTo, search, source],
+    [page, publishedFrom, publishedTo, search, source, category],
   );
 
   useEffect(() => {
@@ -148,8 +135,8 @@ export function RealArticles({
   };
 
   return (
-    <div className="source-directory">
-      <div className="filter-grid" aria-label="Filter ingested articles">
+    <div className="reader-feed">
+      <div className="reader-filter-bar" aria-label="Filter articles">
         <label>
           Search
           <input
@@ -163,7 +150,7 @@ export function RealArticles({
           />
         </label>
         <label>
-          Source
+          Collection source
           <select
             className="select select-bordered"
             value={source}
@@ -175,6 +162,23 @@ export function RealArticles({
             {sources.map((facet) => (
               <option key={facet.endpointId} value={facet.endpointId}>
                 {facet.publisherName} ({facet.articleCount})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Category
+          <select
+            className="select select-bordered"
+            value={category}
+            onChange={(event) =>
+              updateFilter(() => setCategory(event.target.value))
+            }
+          >
+            <option value="">All categories</option>
+            {categories.map((entry) => (
+              <option key={entry} value={entry}>
+                {displayCategory(entry)}
               </option>
             ))}
           </select>
@@ -203,106 +207,69 @@ export function RealArticles({
         </label>
       </div>
 
-      <p className="registry-message" role="note">
-        Real ingested records only. Synthetic demonstration fixtures are not
+      <p className="method-note">
+        Real ingested records only. Synthetic demonstration fixtures are never
         included in this list or its counts.
       </p>
+
       {error ? (
-        <p className="registry-message registry-error" role="alert">
-          {error}
+        <div className="reader-empty" role="alert">
+          <strong>Articles are unavailable</strong>
+          <p>{error}</p>
+        </div>
+      ) : null}
+
+      {loading ? (
+        <p className="loading-line" role="status">
+          Loading articles…
         </p>
       ) : null}
-      {loading ? <p role="status">Loading ingested articles…</p> : null}
 
-      <div
-        className="table-scroll-region"
-        role="region"
-        aria-label="Ingested articles"
-        tabIndex={0}
-      >
-        <table className="table table-zebra data-table">
-          <caption className="sr-only">
-            Persisted articles retrieved from approved publisher feeds
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Headline / publisher</th>
-              <th scope="col">Published (PHT)</th>
-              <th scope="col">Retrieved (PHT)</th>
-              <th scope="col">Story</th>
-              <th scope="col">Language / category</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const link = safeHttpUrl(row.canonicalUrl);
-              return (
-                <tr key={row.id}>
-                  <th scope="row">
-                    <Link href={`/articles/${row.id}`}>{row.title}</Link>
-                    <span className="table-secondary">{row.publisherName}</span>
-                    {link ? (
-                      <a
-                        className="table-secondary"
-                        href={link}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        Original article
-                      </a>
-                    ) : null}
-                  </th>
-                  <td>{formatPhilippineDateTime(row.publishedAt)}</td>
-                  <td>{formatPhilippineDateTime(row.collectedAt)}</td>
-                  <td>
-                    {row.storyId ? (
-                      <Link href={`/stories#${row.storyId}`}>
-                        {row.storyTitle}
-                      </Link>
-                    ) : (
-                      <span>Unassigned</span>
-                    )}
-                    {row.inclusionReviewStatus ? (
-                      <span className="table-secondary">
-                        Membership:{" "}
-                        {row.inclusionReviewStatus.replaceAll("_", " ")}
-                      </span>
-                    ) : null}
-                  </td>
-                  <td>
-                    {row.language ?? "Not supplied"}
-                    <span className="table-secondary">
-                      {row.category ?? "No category"}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-            {!loading && rows.length === 0 ? (
-              <tr>
-                <td colSpan={5}>
-                  {error
-                    ? "Article data is unavailable."
-                    : total === 0
-                      ? "No real articles have been ingested yet. Controlled ingestion must be approved and run by an authorized operator."
-                      : "No articles match these filters."}
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      {!loading && rows.length > 0 ? (
+        <div className="news-grid">
+          {rows.map((row) => (
+            <ArticleCard
+              key={row.id}
+              article={{
+                id: row.id,
+                title: row.title,
+                canonicalUrl: row.canonicalUrl,
+                publishedAt: row.publishedAt,
+                collectedAt: row.collectedAt,
+                permittedExcerpt: row.permittedExcerpt,
+                category: row.category,
+                imageUrl: row.imageUrl ?? null,
+                publisherName: row.publisherName,
+                relevanceClassification: row.relevanceClassification ?? null,
+                storyId: row.storyId,
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
 
-      <div className="table-pagination" aria-label="Article pages">
+      {!loading && rows.length === 0 && !error ? (
+        <div className="reader-empty" role="status">
+          <strong>
+            {total === 0
+              ? "No real articles have been ingested yet"
+              : "No articles match these filters"}
+          </strong>
+          <p>
+            {total === 0
+              ? "Controlled ingestion must be approved and run by an authorized operator."
+              : "Adjust the search or filters. Counts describe the stored sample only."}
+          </p>
+        </div>
+      ) : null}
+
+      <div className="reader-pagination" aria-label="Article pages">
         <p aria-live="polite">
           {total === 0
             ? "No ingested articles"
-            : `Showing ${(page - 1) * 20 + 1}–${Math.min(
-                page * 20,
-                total,
-              )} of ${total} articles`}
+            : `Showing ${(page - 1) * 18 + 1}–${Math.min(page * 18, total)} of ${total} articles`}
         </p>
-        <div className="pagination-controls">
+        <div className="reader-pagination-controls">
           <button
             className="btn btn-outline btn-sm"
             type="button"
