@@ -10,6 +10,7 @@ import {
 } from "@/modules/configuration/settings";
 import { taskTypeRegistry } from "@/modules/agents/task-types";
 import { aiProviderRegistry } from "@/modules/auth/ai-provider-registry";
+import { validateAiRoutingAssignments } from "@/modules/auth/ai-routing-validation";
 import {
   apiError,
   handleApiError,
@@ -77,6 +78,13 @@ export async function PUT(request: Request) {
     }
 
     const current = await getConfigurationValue("ai.routing");
+    const routingError = validateAiRoutingAssignments({
+      current,
+      next: { ...assignments, tasks },
+    });
+    if (routingError) {
+      return apiError(400, routingError.code, routingError.message);
+    }
     const next = aiRoutingSchema.parse({
       ...current,
       ...assignments,
