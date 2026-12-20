@@ -6,13 +6,20 @@ import {
   ingestionDuplicateDecisions,
 } from "@/server/db/schema";
 import { apiError, handleApiError } from "@/server/api";
+import { enforcePublicReadLimit } from "@/modules/auth/request-rate-limit";
 import { getRealArticle } from "@/modules/articles/queries";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ articleId: string }> },
 ) {
   try {
+    const limited = await enforcePublicReadLimit(
+      db,
+      request,
+      "public-reader-article",
+    );
+    if (limited) return limited;
     const { articleId } = z
       .object({ articleId: z.string().uuid() })
       .parse(await context.params);
@@ -33,7 +40,54 @@ export async function GET(
         .limit(50),
     ]);
     return Response.json({
-      data: { ...row, revisions, duplicateDecisions },
+      data: {
+        // Reader-facing article fields only: internal fingerprints, run IDs,
+        // provenance, and rights metadata are withheld.
+        article: {
+          id: row.article.id,
+          title: row.article.title,
+          canonicalUrl: row.article.canonicalUrl,
+          author: row.article.author,
+          publishedAt: row.article.publishedAt,
+          collectedAt: row.article.collectedAt,
+          permittedExcerpt: row.article.permittedExcerpt,
+          language: row.article.language,
+          category: row.article.category,
+          imageUrl: row.article.imageUrl,
+          contentMode: row.article.contentMode,
+          relevanceClassification: row.article.relevanceClassification,
+        },
+        publisherId: row.publisherId,
+        publisherName: row.publisherName,
+        publisherDomain: row.publisherDomain,
+        providerKey: row.providerKey,
+        endpointUrl: row.endpointUrl,
+        endpointStatus: row.endpointStatus,
+        storyId: row.storyId,
+        storyTitle: row.storyTitle,
+        storyReviewStatus: row.storyReviewStatus,
+        inclusionReviewStatus: row.inclusionReviewStatus,
+        matchConfidence: row.matchConfidence,
+        matchingMethod: row.matchingMethod,
+        revisions: revisions.map((revision) => ({
+          id: revision.id,
+          observedAt: revision.observedAt,
+          title: revision.title,
+          permittedExcerpt: revision.permittedExcerpt,
+          canonicalUrl: revision.canonicalUrl,
+          author: revision.author,
+          language: revision.language,
+          publishedAt: revision.publishedAt,
+          changeType: revision.changeType,
+        })),
+        duplicateDecisions: duplicateDecisions.map((decision) => ({
+          id: decision.id,
+          decision: decision.decision,
+          similarity: decision.similarity,
+          methodVersion: decision.methodVersion,
+          createdAt: decision.createdAt,
+        })),
+      },
       disclosure: {
         dataKind: "real_ingested_record",
         note: "Metadata, permitted excerpt, and original publisher link only; full article text is not stored.",
