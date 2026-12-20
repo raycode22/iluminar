@@ -162,6 +162,13 @@
       "when": 1797765162191,
       "tag": "0022_military_maginty",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797770964499,
+      "tag": "0023_large_ghost_rider",
+      "breakpoints": true
     }
   ]
 }
