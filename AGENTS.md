@@ -1,5 +1,14 @@
 # Repository agent instructions
 
+## Autonomous operating model (current direction)
+
+Iluminar is AI-autonomous: the owner is the sole human orchestrator, and evaluated
+agents perform routine research, verification, and analysis under policy. Read
+`docs/AI/AUTONOMOUS-OPERATING-MODEL.md` and the related `docs/AI` specifications before
+proposing agent work. Preserve evidence, provenance, uncertainty, publisher/provider
+restrictions, and append-only audit history. Do not implement agents during a
+documentation milestone.
+
 ## Before acting
 
 - Read `README.md`, `docs/PRD.md`, `docs/MEDIA-INTELLIGENCE-METHODOLOGY.md`, `docs/TECHNICAL-ARCHITECTURE.md`, `docs/DATA-MODEL.md`, `docs/DEVELOPMENT-GOVERNANCE.md`, and relevant ADRs.
