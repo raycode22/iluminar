@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "evidence_items_ledger_dedupe_idx" ON "evidence_items" USING btree ("content_item_id","source_url","evidence_type") WHERE "evidence_items"."provenance" ? 'collector' and "evidence_items"."content_item_id" is not null;
