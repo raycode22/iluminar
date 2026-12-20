@@ -4,10 +4,12 @@ import type { ReactNode } from "react";
 import {
   displayCategory,
   formatManilaDate,
+  headlineSignals,
   isGenericSection,
   publisherInitial,
   renderableImageUrl,
   safeHttpUrl,
+  sharedHeadlineTerms,
 } from "@/lib/presentation";
 
 export type ReaderStorySummary = {
@@ -260,6 +262,98 @@ export function StatTile({
       <span className="stat-tile-value">{value}</span>
       <span className="stat-tile-label">{label}</span>
       {detail ? <span className="stat-tile-detail">{detail}</span> : null}
+    </div>
+  );
+}
+
+export function HonestState({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="honest-state">
+      <span className="honest-state-icon" aria-hidden="true" />
+      <div>
+        <strong>{title}</strong>
+        <p>{children}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Lexical headline observations shared by the real story file and the
+ * synthetic demonstration. Nothing here is interpreted as bias or intent.
+ */
+export function HeadlineComparison({
+  headlines,
+  intro,
+}: {
+  headlines: { key: string; title: string; publisherName: string }[];
+  intro?: string;
+}) {
+  const sharedTerms = sharedHeadlineTerms(headlines.map((row) => row.title));
+  return (
+    <div className="reader-panel-body">
+      <p className="reader-panel-intro">
+        {intro ??
+          "Automatic observations about the headlines themselves. Length, punctuation, quotations, and numbers are counted, not interpreted. They are not findings of bias or intent."}
+      </p>
+      {sharedTerms.length > 0 ? (
+        <div>
+          <p className="eyebrow">Distinctive terms shared across headlines</p>
+          <div className="shared-terms">
+            {sharedTerms.map((term) => (
+              <span className="shared-term" key={term}>
+                {term}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      <div className="headline-compare">
+        {headlines.map((row) => {
+          const signals = headlineSignals(row.title);
+          return (
+            <div className="headline-row" key={row.key}>
+              <h4>{row.title}</h4>
+              <p className="method-note">{row.publisherName}</p>
+              <div className="signal-chips">
+                <span className="signal-chip">{signals.wordCount} words</span>
+                {signals.isQuestion ? (
+                  <span className="signal-chip">Question form</span>
+                ) : null}
+                {signals.isExclamation ? (
+                  <span className="signal-chip">Exclamation</span>
+                ) : null}
+                {signals.quotedPhrases.map((phrase) => (
+                  <span className="signal-chip" key={phrase}>
+                    Quote: {phrase}
+                  </span>
+                ))}
+                {signals.numbers.map((number) => (
+                  <span className="signal-chip" key={number}>
+                    Number: {number}
+                  </span>
+                ))}
+                <span className="signal-chip">
+                  Opens: {signals.firstWords}…
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {headlines.length < 2 ? (
+        <HonestState title="Comparison needs more than one publisher">
+          Only one article is grouped into this story in the monitored sample.
+          Emphasis and narrative differences are not inferred from a single
+          headline.
+        </HonestState>
+      ) : null}
     </div>
   );
 }
