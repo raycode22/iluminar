@@ -10,13 +10,28 @@ import {
   sourceDirectoryEntries,
   sourceEndpoints,
 } from "@/server/db/schema";
-import { handleApiError } from "@/server/api";
+import { handleApiError, requirePermission } from "@/server/api";
+import { redactReviewerIdentities } from "@/modules/auth/reviewer-visibility";
+import {
+  enforcePublicReadLimit,
+  PUBLIC_DIRECTORY_LIMIT_PER_MINUTE,
+} from "@/modules/auth/request-rate-limit";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ entryId: string }> },
 ) {
+  // The directory is public; content.read only unlocks reviewer identifiers.
+  const viewer = await requirePermission(request, "content.read");
+  const canViewReviewerIdentities = viewer.ok;
   try {
+    const limited = await enforcePublicReadLimit(
+      db,
+      request,
+      "public-directory",
+      { limit: PUBLIC_DIRECTORY_LIMIT_PER_MINUTE },
+    );
+    if (limited) return limited;
     const { entryId } = z
       .object({ entryId: z.string().uuid() })
       .parse(await context.params);
@@ -99,9 +114,40 @@ export async function GET(
 
     return Response.json({
       data: {
-        ...row.entry,
+        // Explicit reader projection of the directory snapshot.
+        id: row.entry.id,
+        entityId: row.entry.entityId,
+        displayName: row.entry.displayName,
+        sourceType: row.entry.sourceType,
+        coverageFocus: row.entry.coverageFocus,
+        websiteUrl: row.entry.websiteUrl,
+        candidateFeedUrl: row.entry.candidateFeedUrl,
+        feedStatusClaim: row.entry.feedStatusClaim,
+        socialPresenceNotes: row.entry.socialPresenceNotes,
+        verificationNotes: row.entry.verificationNotes,
+        notes: row.entry.notes,
+        rawHeaders: row.entry.rawHeaders,
+        rawCells: row.entry.rawCells,
+        endpointId: row.entry.endpointId,
         entity: { id: row.entity.id, name: row.entity.canonicalName },
-        endpoint: row.endpoint,
+        endpoint: row.endpoint
+          ? {
+              id: row.endpoint.id,
+              url: row.endpoint.url,
+              status: row.endpoint.status,
+              validationStatus: row.endpoint.validationStatus,
+              feedVerificationStatus: row.endpoint.feedVerificationStatus,
+              feedLastCheckedAt: row.endpoint.feedLastCheckedAt,
+              feedLastSuccessfulAt: row.endpoint.feedLastSuccessfulAt,
+              feedLastError: row.endpoint.feedLastError,
+              feedParserResult: row.endpoint.feedParserResult,
+              feedVerificationMethod: row.endpoint.feedVerificationMethod,
+              language: row.endpoint.language,
+              geographicCoverage: row.endpoint.geographicCoverage,
+              termsReviewed: row.endpoint.termsReviewed,
+              deactivatedAt: row.endpoint.deactivatedAt,
+            }
+          : null,
         policy: policy
           ? {
               approvalStatus: policy.approvalStatus,
@@ -118,13 +164,53 @@ export async function GET(
               commercialUseRestriction: policy.commercialUseRestriction,
               reviewDueAt: policy.reviewDueAt,
               expiresAt: policy.expiresAt,
-              supportingEvidence: policy.supportingEvidence,
-              contactHistory: policy.contactHistory,
             }
           : null,
-        roles,
-        verificationHistory: attempts,
-        roleReviewHistory,
+        roles: roles.map((role) =>
+          redactReviewerIdentities(
+            {
+              id: role.id,
+              role: role.role,
+              reviewStatus: role.reviewStatus,
+              rationale: role.rationale,
+              evidenceReferences: role.evidenceReferences,
+              reviewedAt: role.reviewedAt,
+            },
+            canViewReviewerIdentities,
+          ),
+        ),
+        verificationHistory: attempts.map((attempt) =>
+          redactReviewerIdentities(
+            {
+              id: attempt.id,
+              status: attempt.status,
+              robotsStatus: attempt.robotsStatus,
+              httpStatus: attempt.httpStatus,
+              parserResult: attempt.parserResult,
+              error: attempt.error,
+              method: attempt.method,
+              checkedAt: attempt.checkedAt,
+              initiatedByUserId: attempt.initiatedByUserId,
+            },
+            canViewReviewerIdentities,
+          ),
+        ),
+        roleReviewHistory: roleReviewHistory.map((row) => ({
+          role: row.role,
+          history: redactReviewerIdentities(
+            {
+              id: row.history.id,
+              reviewerUserId: row.history.reviewerUserId,
+              previousStatus: row.history.previousStatus,
+              nextStatus: row.history.nextStatus,
+              rationale: row.history.rationale,
+              evidenceReferences: row.history.evidenceReferences,
+              createdAt: row.history.createdAt,
+            },
+            canViewReviewerIdentities,
+            "null",
+          ),
+        })),
       },
     });
   } catch (error) {
