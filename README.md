@@ -1,8 +1,10 @@
 # Iluminar
 
-Iluminar is an AI-autonomous Philippine news intelligence, evidence investigation, and media-comparison platform for understanding how stories are covered across media sources. The owner is the sole human orchestrator; the autonomous operating model is documented in [docs/AI](docs/AI/AUTONOMOUS-OPERATING-MODEL.md).
+Iluminar is an AI-autonomous Philippine news intelligence, evidence investigation, and media-comparison platform. It is being built to continuously gather, investigate, verify, contextualize, and compare information about Philippine news and current affairs, with traceable evidence behind every consequential assessment.
 
-It brings source discovery, cross-source comparison, coverage analysis, ownership context, and claim evidence into a structured, transparent research experience.
+The owner is the sole human developer and strategic orchestrator. Specialized AI agents perform routine research, verification, analysis, and operational administration under versioned policy; the owner governs direction, security, budgets, infrastructure, and restricted actions. The operating model is documented in [docs/AI](docs/AI/AUTONOMOUS-OPERATING-MODEL.md).
+
+The platform does not equate the most frequently repeated narrative with truth. It aims to make visible what happened, what is currently known, which claims are supported or contradicted, what remains uncertain, and how publishers differ in their reporting.
 
 ## Purpose
 
@@ -17,15 +19,16 @@ Iluminar helps users:
 
 Iluminar is designed as an analytical research platform, not a replacement for original reporting.
 
-## Editorial principles
+## Operating principles
 
 - Philippine media context comes before imported political classifications
-- Editorial orientation, editorial practice, article framing, claim assessment, and ownership remain separate
-- Evidence and uncertainty are visible
+- Publisher editorial orientation, editorial practice, article framing, claim assessment, and ownership remain separate dimensions
+- Evidence, provenance, and uncertainty are visible; AI output is never treated as evidence by itself
 - Coverage gaps describe observed disparities, not censorship or intent
 - Conflict disclosures describe documented relationships, not interference or misconduct
-- AI-generated analysis is not treated as evidence
-- Consequential classifications require sourced evidence and human review
+- Consequential assessments follow a versioned decision policy with independent evidence groups, integrity review, and preserved revision history
+- Agents are bounded by scoped tools, budgets, and policies; externally consequential actions remain restricted
+- Publisher and provider restrictions, robots policies, and access controls are respected
 
 ## Core capabilities
 
@@ -53,6 +56,9 @@ Iluminar is under active development. Analytical demonstrations use fictional da
 
 Product and technical authority is maintained in the repository documentation:
 
+- [Autonomous operating model](docs/AI/AUTONOMOUS-OPERATING-MODEL.md)
+- [Agent architecture](docs/AI/AGENT-ARCHITECTURE.md)
+- [Autonomous roadmap](docs/AI/AUTONOMOUS-ROADMAP.md)
 - [Product requirements](docs/PRD.md)
 - [Media intelligence methodology](docs/MEDIA-INTELLIGENCE-METHODOLOGY.md)
 - [Technical architecture](docs/TECHNICAL-ARCHITECTURE.md)
@@ -63,39 +69,24 @@ Product and technical authority is maintained in the repository documentation:
 
 ## Governance
 
-Iluminar follows documented evidence, provenance, methodology, human-review, correction, and dispute processes.
+Iluminar follows documented evidence, provenance, methodology, correction, and dispute processes. Consequential decisions are made by evaluated agents under a versioned decision policy; the owner controls strategy, security, budgets, and restricted operations.
 
-Published assessments must retain scope, effective dates, source evidence, confidence, review status, and methodology versions. Any real-world publisher or relationship classification requires independently sourced evidence and human approval.
+Published assessments retain scope, effective dates, source evidence, uncertainty dimensions, review status, and methodology versions. Agent identities are separate from human identities and never inherit the owner's permissions. See [Development governance](docs/DEVELOPMENT-GOVERNANCE.md) and [AI governance](docs/AI/AUTONOMOUS-OPERATING-MODEL.md).
 
 ## Current status
 
 The application includes real-article and story interfaces backed by persisted feed records, plus the media landscape, framing, coverage, ownership, and claim evidence interfaces. Source management, collection-policy review, feed verification, and lease-fenced ingestion operations are implemented. Analytical demonstrations use fictional data and are visibly separated from real records; they are available only at the explicitly labeled `/demo` route. No real publisher classifications, ownership findings, claim verdicts, or coverage-gap alerts are presented as established facts. No production deployment is configured.
 
-## Local development and operations
+## Getting started
 
-Use Node.js 22 and pnpm. Copy `.env.example` to the ignored `.env`, generate a unique local database password (for example, `openssl rand -hex 32`), and set it as `POSTGRES_PASSWORD` and in `DATABASE_URL`. Keep `.env` readable only by your user (`chmod 600 .env`) and never reuse a production credential. The Compose service publishes PostgreSQL only on `127.0.0.1`, requires SCRAM authentication for TCP connections, and keeps its data in the named `iluminar-postgres` volume.
+Iluminar runs locally with Node.js 22 and pnpm. Install dependencies, copy
+`.env.example` to the ignored `.env` with your own local database password, start
+PostgreSQL with Docker Compose, apply migrations, then run `corepack pnpm dev` and
+open http://127.0.0.1:3000.
 
-Start the local database and apply migrations with:
-
-```sh
-corepack pnpm install
-docker compose up -d postgres
-corepack pnpm db:migrate
-```
-
-Set `TEST_DATABASE_URL` to a separate disposable PostgreSQL database when running database integration tests. Never point destructive test setup at a database containing data you need.
-
-The first administrator is provisioned only from an interactive local terminal:
-
-```sh
-corepack pnpm admin:bootstrap
-```
-
-The command prompts for an email, display name, and a password of at least 12 characters; password input is hidden. Bootstrap fails if an administrator already exists. Recover an existing administrator with `corepack pnpm admin:reset-password`; this also revokes all of that account’s active sessions. Both operations write audit events and require direct access to the configured database. There is no public initial-registration endpoint.
-
-Ingestion jobs are persisted and can be safely claimed through the authorized `POST /api/ingestion/due` contract. The repository does not configure an autonomous scheduler or worker. Endpoints remain inactive unless separately reviewed and activated; do not start broad or live ingestion without explicit source-policy review.
-
-Sources whose collection policy is unclear or restrictive remain registered and visible in the source registry as "Unavailable: Seeking Authorization". They are not collected. Local operator commands (`operator:review-source-policy`, `operator:approve-source`, `operator:ingest-source`) exist for an explicitly authorized local review workflow; they create no administrator account and record their local provenance.
+If you are a developer, read the [Developer Guide](docs/DEVELOPERS.md). It covers
+the project layout, commands, testing, data collection rules, and where each topic
+is documented in depth.
 
 ## Synthetic data policy
 
@@ -107,7 +98,7 @@ Sources whose collection policy is unclear or restrictive remain registered and 
 
 ## Publisher authorization
 
-Publisher permission is a human-governed process documented in
+Publisher permission is an owner-governed process documented in
 [the onboarding procedure](docs/onboarding/PUBLISHER-ONBOARDING.md). Registered,
 technically verified, authorized, and actively collecting are separate states.
 The operator workflow is at `/operations/onboarding`; correspondence records are
