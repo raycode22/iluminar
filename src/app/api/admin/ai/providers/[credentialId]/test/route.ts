@@ -12,7 +12,10 @@ import {
   requireAdministratorApi,
   validateMutationOrigin,
 } from "@/server/api";
-import { testProviderConnectivity } from "@/modules/auth/ai-connectivity";
+import {
+  connectivityModelIdentifier,
+  testProviderConnectivity,
+} from "@/modules/auth/ai-connectivity";
 import {
   SECRETS_READ_AUDIT_ACTION,
   recordCredentialAuditEvent,
@@ -77,7 +80,10 @@ export async function POST(
     const routing = await getConfigurationValue("ai.routing");
     const result = await testProviderConnectivity({
       providerKey: credential.providerKey,
-      modelIdentifier: routing.defaultModel,
+      modelIdentifier: connectivityModelIdentifier(
+        credential.providerKey,
+        routing,
+      ),
       apiKey: secret,
     });
 
