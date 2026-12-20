@@ -1,7 +1,8 @@
 import { z } from "zod";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { disputes } from "@/server/db/schema";
+import { checkDisputeResolution } from "@/modules/disputes/resolution";
 import {
   handleApiError,
   recordAuditEvent,
@@ -27,6 +28,35 @@ export async function PATCH(
       .object({ disputeId: z.string().uuid() })
       .parse(await context.params);
     const body = resolutionSchema.parse(await request.json());
+    const [existing] = await db
+      .select({
+        status: disputes.status,
+        submitterUserId: disputes.submitterUserId,
+      })
+      .from(disputes)
+      .where(eq(disputes.id, disputeId))
+      .limit(1);
+    if (!existing) {
+      return Response.json(
+        { error: { code: "NOT_FOUND", message: "Dispute not found" } },
+        { status: 404 },
+      );
+    }
+    const resolutionCheck = checkDisputeResolution(
+      existing,
+      authorization.user.id,
+    );
+    if (!resolutionCheck.ok) {
+      return Response.json(
+        {
+          error: {
+            code: resolutionCheck.code,
+            message: resolutionCheck.message,
+          },
+        },
+        { status: resolutionCheck.code === "SELF_RESOLUTION" ? 403 : 409 },
+      );
+    }
     const [row] = await db
       .update(disputes)
       .set({
@@ -35,12 +65,19 @@ export async function PATCH(
         resolvedByUserId: authorization.user.id,
         resolvedAt: new Date(),
       })
-      .where(eq(disputes.id, disputeId))
+      .where(
+        and(eq(disputes.id, disputeId), eq(disputes.status, existing.status)),
+      )
       .returning();
     if (!row) {
       return Response.json(
-        { error: { code: "NOT_FOUND", message: "Dispute not found" } },
-        { status: 404 },
+        {
+          error: {
+            code: "CONFLICT",
+            message: "The dispute changed while it was being resolved",
+          },
+        },
+        { status: 409 },
       );
     }
     await recordAuditEvent(
