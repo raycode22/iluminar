@@ -12,41 +12,29 @@ const themeMetadata: Record<
   DaisyThemeName,
   { label: string; description: string }
 > = {
-  light: {
-    label: "Light",
-    description: "Default DaisyUI light palette.",
+  "iluminar-light": {
+    label: "Iluminar Light",
+    description: "Pale mint surfaces with deep indigo type.",
   },
-  dark: {
-    label: "Dark",
-    description: "Default DaisyUI dark palette.",
+  "iluminar-dark": {
+    label: "Iluminar Dark",
+    description: "Deep indigo surfaces with sage accents.",
   },
-  corporate: {
-    label: "Corporate",
-    description: "A crisp, restrained business palette.",
+  "editorial-paper": {
+    label: "Editorial Paper",
+    description: "Warm paper tones for long-form reading.",
   },
-  nord: {
-    label: "Nord",
-    description: "Cool, muted blue-gray tones.",
+  "coastal-sage": {
+    label: "Coastal Sage",
+    description: "Soft sage greens with slate accents.",
   },
-  silk: {
-    label: "Silk",
-    description: "Warm neutrals with soft contrast.",
+  "ocean-slate": {
+    label: "Ocean Slate",
+    description: "Cool blue-gray surfaces for low-light reading.",
   },
-  business: {
-    label: "Business",
-    description: "A focused, dark neutral palette.",
-  },
-  forest: {
-    label: "Forest",
-    description: "Deep surfaces with green accents.",
-  },
-  coffee: {
-    label: "Coffee",
-    description: "Warm dark surfaces and amber accents.",
-  },
-  dracula: {
-    label: "Dracula",
-    description: "A vivid dark palette with purple accents.",
+  "midnight-indigo": {
+    label: "Midnight Indigo",
+    description: "Near-black indigo with high-contrast type.",
   },
 };
 
@@ -60,7 +48,7 @@ const themeChoices: {
     value: "system",
     label: "System",
     description: "Follow your device's light or dark appearance.",
-    previewTheme: "light",
+    previewTheme: "iluminar-light",
   },
   ...daisyThemeNames.map((value) => ({
     value,
@@ -102,7 +90,7 @@ export function AppearanceSettings() {
             <legend>Color theme</legend>
             <p className="settings-description">
               Choose a theme or follow your operating system. The header button
-              switches to the opposite standard Light/Dark theme. Swatches
+              switches to the opposite light or dark Iluminar theme. Swatches
               preview each palette&apos;s primary, secondary, accent, and
               neutral colors.
             </p>
