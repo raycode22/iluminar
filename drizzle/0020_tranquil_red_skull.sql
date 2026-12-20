@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "claims_source_normalized_idx" ON "claims" USING btree ("source_content_item_id",md5("normalized_claim")) WHERE "claims"."source_content_item_id" is not null;
