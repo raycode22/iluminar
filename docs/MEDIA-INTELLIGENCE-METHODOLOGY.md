@@ -72,7 +72,7 @@ Every orientation assessment should store:
 - Confidence/uncertainty and limitations.
 - Human review state, reviewer action, appeal/correction history.
 
-Do not use a single model-generated probability as the public category. Automation may nominate evidence or a draft assessment; human review is required before a consequential public label is published.
+Do not use a single model-generated probability as the public category. Agents may nominate evidence or a draft assessment, but a consequential public label requires the documented decision policy, independent evidence groups, and Integrity review. Owner escalation applies to restricted or adverse decisions.
 
 ## 5. Editorial practice profile (not political orientation)
 
@@ -204,3 +204,20 @@ Before public launch of any analytical module:
 - Publish methodology, limitations, corrections, and assessment dates.
 
 Do not claim nationwide representativeness until sampling and coverage evidence support it.
+
+## 13. Autonomous assessment workflow
+
+Routine assessments are performed by evaluated agents under the autonomy policy, with
+owner governance rather than per-decision human approval. The evidence standard in this
+document remains unchanged:
+
+- Orientation, editorial practice, article framing, claim assessment, ownership, and
+  coverage diversity remain separate.
+- Every assessment retains scope, period, evidence and counterevidence, methodology
+  version, uncertainty, and revision history.
+- Uncertain, mixed, insufficient-evidence, disputed, retracted, and superseded states
+  are preserved.
+- Adverse conclusions about identifiable people or organizations require the documented
+  evidence and escalation thresholds.
+
+See `docs/AI/DECISION-POLICY.md` and `docs/AI/AUTONOMY-POLICY.md`.
