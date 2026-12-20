@@ -26,7 +26,16 @@
     "operator:ingest-source": "tsx --env-file=.env scripts/ingest-source.ts",
     "operator:set-source-state": "tsx --env-file=.env scripts/set-source-state.ts",
     "operator:configure-provider": "tsx --env-file=.env scripts/configure-provider.ts",
-    "operator:collect-provider": "tsx --env-file=.env scripts/collect-provider.ts"
+    "operator:register-agent": "tsx --env-file=.env scripts/register-agent.ts",
+    "operator:run-agent-worker": "tsx --env-file=.env scripts/run-agent-worker.ts",
+    "operator:analyze-framing": "tsx --env-file=.env scripts/analyze-framing.ts",
+    "operator:collect-provider": "tsx --env-file=.env scripts/collect-provider.ts",
+    "operator:analyze-framing-batch": "tsx --env-file=.env scripts/analyze-framing-batch.ts",
+    "operator:review-framing": "tsx --env-file=.env scripts/review-framing.ts",
+    "operator:record-evidence": "tsx --env-file=.env scripts/record-evidence.ts",
+    "operator:record-claim": "tsx --env-file=.env scripts/record-claim.ts",
+    "operator:assess-claim": "tsx --env-file=.env scripts/assess-claim.ts",
+    "operator:review-publisher-identity": "tsx --env-file=.env scripts/review-publisher-identity.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
