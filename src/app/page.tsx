@@ -228,11 +228,25 @@ export default async function HomePage() {
               <ul className="publisher-list">
                 {data.publishers.map((publisher) => (
                   <li key={publisher.name}>
-                    <PublisherMark name={publisher.name} />
-                    <span className="publisher-list-name">
-                      {publisher.name}
+                    <div className="publisher-list-row">
+                      <PublisherMark name={publisher.name} />
+                      <span className="publisher-list-name">
+                        {publisher.name}
+                      </span>
+                      <strong>{publisher.articleCount}</strong>
+                    </div>
+                    <span className="publisher-bar" aria-hidden="true">
+                      <i
+                        style={{
+                          width: `${Math.max(
+                            6,
+                            (publisher.articleCount /
+                              (data.publishers[0]?.articleCount ?? 1)) *
+                              100,
+                          )}%`,
+                        }}
+                      />
                     </span>
-                    <strong>{publisher.articleCount}</strong>
                   </li>
                 ))}
               </ul>
