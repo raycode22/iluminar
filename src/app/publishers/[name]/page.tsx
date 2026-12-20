@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPublisherDiversity } from "@/modules/articles/queries";
+import { getPublisherOrientationView } from "@/modules/orientation/assessment";
 import {
   listReaderArticles,
   listReaderPublisherFacets,
 } from "@/modules/reader/queries";
 import { normalizePublisherName } from "@/modules/sources/identity";
+import { editorialOrientationLabels } from "@/domain/media-intelligence";
 import {
   ArticleCard,
   DataDisclosure,
@@ -13,7 +15,7 @@ import {
   PublisherMark,
   SectionHeading,
 } from "@/components/reader";
-import { displayCategory } from "@/lib/presentation";
+import { displayCategory, formatManilaDate } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +42,135 @@ function countValues(values: (string | null)[]) {
     counts.set(value, (counts.get(value) ?? 0) + 1);
   }
   return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+type OrientationRow = {
+  id: string;
+  categoryLabel: string;
+  state: string | null;
+  scope: string | null;
+  issueContext: string | null;
+  periodStart: string | Date | null;
+  periodEnd: string | Date | null;
+  confidence: number | null;
+  reviewStatus: string | null;
+};
+
+type PublisherOrientation = {
+  state: string;
+  findings: OrientationRow[];
+  beingExamined: OrientationRow[];
+  separation: string | null;
+};
+
+function readText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function readNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function readDate(value: unknown): string | Date | null {
+  return typeof value === "string" || value instanceof Date ? value : null;
+}
+
+function orientationCategoryLabel(value: string | null): string {
+  if (!value) return "No category";
+  if (Object.hasOwn(editorialOrientationLabels, value)) {
+    return editorialOrientationLabels[
+      value as keyof typeof editorialOrientationLabels
+    ];
+  }
+  return value.replaceAll("_", " ");
+}
+
+function plainOrientationState(value: string | null) {
+  const labels: Record<string, string> = {
+    category_assigned: "Category assigned",
+    unclassified: "Unclassified",
+    insufficient_evidence: "Insufficient evidence",
+    under_review: "Under review",
+  };
+  return value ? (labels[value] ?? value.replaceAll("_", " ")) : null;
+}
+
+function normalizeOrientationRow(value: unknown): OrientationRow | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const id = readText(row.id);
+  if (!id) return null;
+  const category = readText(row.category) ?? readText(row.umbrella);
+  return {
+    id,
+    categoryLabel:
+      readText(row.categoryLabel) ?? orientationCategoryLabel(category),
+    state: readText(row.state),
+    scope: readText(row.scope),
+    issueContext: readText(row.issueContext) ?? readText(row.limitations),
+    periodStart: readDate(row.periodStart),
+    periodEnd: readDate(row.periodEnd),
+    confidence: readNumber(row.confidence),
+    reviewStatus: readText(row.reviewStatus),
+  };
+}
+
+function normalizeOrientationRows(value: unknown): OrientationRow[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map(normalizeOrientationRow)
+    .filter((row): row is OrientationRow => row !== null);
+}
+
+/**
+ * Reads the view defensively: the orientation module is being reworked in
+ * parallel, and drafts must never be presented as findings.
+ */
+function normalizeOrientationView(value: unknown): PublisherOrientation {
+  const record =
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
+  const findings = normalizeOrientationRows(record.findings).filter(
+    (row) =>
+      row.reviewStatus !== "draft" && row.reviewStatus !== "under_review",
+  );
+  const candidateUnderReview = [
+    ...normalizeOrientationRows(record.underReview).map((row) => ({
+      row,
+      explicit: true,
+    })),
+    ...normalizeOrientationRows(record.under_review).map((row) => ({
+      row,
+      explicit: true,
+    })),
+    ...normalizeOrientationRows(record.drafts).map((row) => ({
+      row,
+      explicit: false,
+    })),
+    ...normalizeOrientationRows(record.disputed).map((row) => ({
+      row,
+      explicit: false,
+    })),
+  ];
+  const seen = new Set<string>();
+  const beingExamined = candidateUnderReview
+    .filter(({ row, explicit }) => {
+      if (explicit) return row.reviewStatus !== "reviewed";
+      return row.reviewStatus === "under_review";
+    })
+    .map(({ row }) => row)
+    .filter((row) => {
+      if (seen.has(row.id)) return false;
+      seen.add(row.id);
+      return true;
+    });
+  return {
+    state: readText(record.state) ?? "none",
+    findings,
+    beingExamined,
+    separation: readText(record.separation),
+  };
 }
 
 export default async function PublisherProfilePage({
@@ -81,21 +212,34 @@ export default async function PublisherProfilePage({
     totalArticles > 0 ? (publisher.articleCount / totalArticles) * 100 : 0;
 
   let identity: IdentityState = "unavailable";
+  let publisherEntityId: string | null = null;
   try {
     const diversity = await getPublisherDiversity();
-    const isRegistered = diversity.publishers.some(
+    const registered = diversity.publishers.find(
       (entry) => normalizePublisherName(entry.name) === normalizedName,
     );
+    publisherEntityId = registered?.entityId ?? null;
     const isAttributed = diversity.attributedPublisherNames.some(
       (entry) => normalizePublisherName(entry.name) === normalizedName,
     );
-    identity = isRegistered
+    identity = registered
       ? "registered"
       : isAttributed
         ? "attribution_only"
         : "unavailable";
   } catch {
     identity = "unavailable";
+  }
+
+  let orientation: PublisherOrientation | null = null;
+  if (publisherEntityId) {
+    try {
+      orientation = normalizeOrientationView(
+        await getPublisherOrientationView(publisherEntityId),
+      );
+    } catch {
+      orientation = null;
+    }
   }
 
   let articles: Awaited<ReturnType<typeof listReaderArticles>> | null = null;
@@ -195,6 +339,97 @@ export default async function PublisherProfilePage({
           </Link>
         </div>
       </section>
+
+      {orientation ? (
+        <section
+          className="grid gap-3 rounded-2xl border border-base-300 bg-base-100 p-5"
+          aria-labelledby="publisher-orientation-heading"
+        >
+          <h2
+            id="publisher-orientation-heading"
+            className="text-base font-bold"
+          >
+            Publisher orientation
+          </h2>
+          <p className="m-0 text-xs opacity-70">
+            Descriptive, time-bound, and never a credibility score. Orientation
+            is separate from editorial practice, ownership, article framing, and
+            claim evidence.
+          </p>
+
+          {orientation.findings.length === 0 ? (
+            <p className="m-0 rounded-xl border border-base-300 p-3 text-sm">
+              <strong>Not enough information yet.</strong>{" "}
+              {orientation.state === "draft_only"
+                ? "An assessment is being examined; it is not a finding."
+                : orientation.state === "insufficient_evidence"
+                  ? "Reviewed evidence does not support a category for the observed scope."
+                  : "No reviewed orientation assessment covers this publisher."}
+            </p>
+          ) : (
+            <ul className="grid list-none gap-2 p-0 md:grid-cols-2">
+              {orientation.findings.map((finding) => (
+                <li
+                  key={finding.id}
+                  className="grid gap-1 rounded-xl border border-base-300 p-3"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong>{finding.categoryLabel}</strong>
+                    {plainOrientationState(finding.state) ? (
+                      <span className="signal-chip">
+                        {plainOrientationState(finding.state)}
+                      </span>
+                    ) : null}
+                    <span className="signal-chip">Descriptive, time-bound</span>
+                    {finding.confidence === null ? null : (
+                      <span className="signal-chip">
+                        Confidence {finding.confidence} of 100
+                      </span>
+                    )}
+                  </div>
+                  <p className="m-0 text-xs opacity-70">
+                    {finding.scope ?? "Scope not recorded"} ·{" "}
+                    {finding.periodStart || finding.periodEnd
+                      ? `${formatManilaDate(finding.periodStart, "date")} – ${formatManilaDate(finding.periodEnd, "date")}`
+                      : "No assessment period recorded"}
+                  </p>
+                  {finding.issueContext ? (
+                    <p className="m-0 text-xs opacity-70">
+                      Issue context: {finding.issueContext}
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {orientation.beingExamined.length > 0 ? (
+            <div className="grid gap-2 rounded-xl border border-dashed border-base-300 p-3">
+              <strong className="text-sm">Being examined</strong>
+              <ul className="grid list-none gap-1 p-0 text-sm">
+                {orientation.beingExamined.map((row) => (
+                  <li key={row.id}>
+                    {row.categoryLabel === "No category"
+                      ? "No category proposed"
+                      : row.categoryLabel}{" "}
+                    · {row.scope ?? "Scope not recorded"} ·{" "}
+                    {row.periodStart || row.periodEnd
+                      ? `${formatManilaDate(row.periodStart, "date")} – ${formatManilaDate(row.periodEnd, "date")}`
+                      : "No assessment period recorded"}
+                  </li>
+                ))}
+              </ul>
+              <p className="m-0 text-xs opacity-70">
+                These are proposals under review, not findings.
+              </p>
+            </div>
+          ) : null}
+
+          {orientation.separation ? (
+            <p className="m-0 text-xs opacity-70">{orientation.separation}</p>
+          ) : null}
+        </section>
+      ) : null}
 
       {categories.length > 0 || languages.length > 0 ? (
         <section
