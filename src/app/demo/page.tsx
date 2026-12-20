@@ -3,6 +3,7 @@ import { PageIntro, SyntheticNotice } from "@/components/analysis-components";
 
 const demoViews = [
   ["Landscape", "/demo/landscape"],
+  ["Story coverage comparison", "/demo/stories"],
   ["Stories and framing", "/demo/framing"],
   ["Coverage", "/demo/coverage"],
   ["Ownership", "/demo/ownership"],
