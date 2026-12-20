@@ -8,7 +8,10 @@ import {
   selectFramingBatchCandidates,
   type FramingBatchOutcome,
 } from "../src/modules/framing/batch.ts";
-import { GemmaModelProvider } from "../src/modules/agents/gemini-gemma.ts";
+import {
+  createAssignedProvider,
+  resolveModelAssignment,
+} from "../src/modules/agents/model-routing.ts";
 import { agentUsageLimitsFromEnvironment } from "../src/modules/agents/usage-limits.ts";
 import {
   parseArguments,
@@ -47,19 +50,14 @@ runOperatorCommand("Framing batch analysis", async () => {
     }
     if (dryRun) return;
     if (!candidates.length) return;
-    if (!env.GEMINI_API_KEY) {
-      stdout.write(
-        "GEMINI_API_KEY is not configured; no framing model calls were made.\n",
-      );
-      process.exitCode = 1;
-      return;
-    }
+    const assignment = await resolveModelAssignment("article_framing");
+    const assigned = await createAssignedProvider(assignment);
     const result = await runFramingBatch({
       candidates,
-      model: new GemmaModelProvider({
-        apiKey: env.GEMINI_API_KEY,
-        modelIdentifier: env.GEMINI_MODEL,
-      }),
+      model: "model" in assigned ? assigned.model : undefined,
+      decisionProvider:
+        "decisionProvider" in assigned ? assigned.decisionProvider : undefined,
+      assignment,
       limits: agentUsageLimitsFromEnvironment(env),
       timeoutSeconds: env.AGENT_MODEL_TIMEOUT_SECONDS,
       onOutcome: (outcome) => stdout.write(`${describeOutcome(outcome)}\n`),
