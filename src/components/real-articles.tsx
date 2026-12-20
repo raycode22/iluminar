@@ -30,9 +30,15 @@ const sourceFacetSchema = z.object({
   articleCount: z.number(),
 });
 
+const languageFacetSchema = z.object({
+  language: z.string().nullable(),
+  articleCount: z.number(),
+});
+
 const responseSchema = z.object({
   data: z.array(articleSchema),
   sources: z.array(sourceFacetSchema),
+  languages: z.array(languageFacetSchema).optional().default([]),
   pagination: z.object({
     page: z.number(),
     pageSize: z.number(),
@@ -53,6 +59,7 @@ export function RealArticles({
   const [search, setSearch] = useState(initialSearch);
   const [source, setSource] = useState("");
   const [category, setCategory] = useState(initialCategory);
+  const [language, setLanguage] = useState("");
   const [publishedFrom, setPublishedFrom] = useState("");
   const [publishedTo, setPublishedTo] = useState("");
   const [page, setPage] = useState(1);
@@ -60,6 +67,9 @@ export function RealArticles({
   const [sources, setSources] = useState<z.infer<typeof sourceFacetSchema>[]>(
     [],
   );
+  const [languages, setLanguages] = useState<
+    z.infer<typeof languageFacetSchema>[]
+  >([]);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -74,6 +84,7 @@ export function RealArticles({
       if (search.trim()) params.set("search", search.trim());
       if (source) params.set("source", source);
       if (category) params.set("category", category);
+      if (language) params.set("language", language);
       if (publishedFrom) {
         params.set("publishedFrom", new Date(publishedFrom).toISOString());
       }
@@ -97,7 +108,7 @@ export function RealArticles({
       }
       return responseSchema.parse(body);
     },
-    [page, publishedFrom, publishedTo, search, source, category],
+    [page, publishedFrom, publishedTo, search, source, category, language],
   );
 
   useEffect(() => {
@@ -109,6 +120,7 @@ export function RealArticles({
         const result = await load(controller.signal);
         setRows(result.data);
         setSources(result.sources);
+        setLanguages(result.languages);
         setTotal(result.pagination.total);
         setTotalPages(result.pagination.totalPages);
       } catch (loadError) {
@@ -133,6 +145,15 @@ export function RealArticles({
     update();
     setPage(1);
   };
+
+  const hasFilters = Boolean(
+    search.trim() ||
+    source ||
+    category ||
+    language ||
+    publishedFrom ||
+    publishedTo,
+  );
 
   return (
     <div className="reader-feed">
@@ -184,6 +205,23 @@ export function RealArticles({
           </select>
         </label>
         <label>
+          Language
+          <select
+            className="select select-bordered"
+            value={language}
+            onChange={(event) =>
+              updateFilter(() => setLanguage(event.target.value))
+            }
+          >
+            <option value="">All languages</option>
+            {languages.map((facet) => (
+              <option key={facet.language} value={facet.language ?? ""}>
+                {facet.language ?? "Unknown"} ({facet.articleCount})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
           Published from
           <input
             className="input input-bordered"
@@ -220,9 +258,25 @@ export function RealArticles({
       ) : null}
 
       {loading ? (
-        <p className="loading-line" role="status">
-          Loading articles…
-        </p>
+        <div role="status" aria-live="polite">
+          <span className="sr-only">Loading articles…</span>
+          <div className="news-grid" aria-hidden="true">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div
+                key={index}
+                className="animate-pulse overflow-hidden rounded-2xl border border-base-300 bg-base-100 motion-reduce:animate-none"
+              >
+                <div className="h-36 bg-base-300" />
+                <div className="grid gap-2 p-4">
+                  <div className="h-3 w-1/3 rounded bg-base-300" />
+                  <div className="h-4 w-full rounded bg-base-300" />
+                  <div className="h-4 w-4/5 rounded bg-base-300" />
+                  <div className="h-3 w-2/3 rounded bg-base-300" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : null}
 
       {!loading && rows.length > 0 ? (
@@ -251,23 +305,25 @@ export function RealArticles({
       {!loading && rows.length === 0 && !error ? (
         <div className="reader-empty" role="status">
           <strong>
-            {total === 0
-              ? "No real articles have been ingested yet"
-              : "No articles match these filters"}
+            {hasFilters
+              ? "No articles match these filters"
+              : "No real articles have been ingested yet"}
           </strong>
           <p>
-            {total === 0
-              ? "Controlled ingestion must be approved and run by an authorized operator."
-              : "Adjust the search or filters. Counts describe the stored sample only."}
+            {hasFilters
+              ? "Adjust the search or filters. Counts describe the stored sample only."
+              : "Controlled ingestion must be approved and run by an authorized operator."}
           </p>
         </div>
       ) : null}
 
       <div className="reader-pagination" aria-label="Article pages">
         <p aria-live="polite">
-          {total === 0
-            ? "No ingested articles"
-            : `Showing ${(page - 1) * 18 + 1}–${Math.min(page * 18, total)} of ${total} articles`}
+          {loading
+            ? "Loading articles…"
+            : total === 0
+              ? "No ingested articles"
+              : `Showing ${(page - 1) * 18 + 1}–${Math.min(page * 18, total)} of ${total} articles`}
         </p>
         <div className="reader-pagination-controls">
           <button
