@@ -7,8 +7,13 @@ import {
   validateMutationOrigin,
 } from "@/server/api";
 import { analyzeArticleFraming } from "@/modules/framing/assessment";
-import { GemmaModelProvider } from "@/modules/agents/gemini-gemma";
 import { agentUsageLimitsFromEnvironment } from "@/modules/agents/usage-limits";
+import {
+  createAssignedProvider,
+  ModelCredentialUnavailableError,
+  resolveModelAssignment,
+} from "@/modules/agents/model-routing";
+import { ModelConfigurationError } from "@/modules/agents/model";
 
 export async function POST(
   request: Request,
@@ -22,23 +27,17 @@ export async function POST(
     const { articleId } = z
       .object({ articleId: z.string().uuid() })
       .parse(await context.params);
-    if (!env.GEMINI_API_KEY) {
-      return apiError(
-        503,
-        "MODEL_NOT_CONFIGURED",
-        "No Gemma API credential is configured in this environment. The article remains readable without analysis.",
-      );
-    }
     const body = z
       .object({ force: z.boolean().optional() })
       .parse(await request.json().catch(() => ({})));
-    const model = new GemmaModelProvider({
-      apiKey: env.GEMINI_API_KEY,
-      modelIdentifier: env.GEMINI_MODEL,
-    });
+    const assignment = await resolveModelAssignment("article_framing");
+    const assigned = await createAssignedProvider(assignment);
     const result = await analyzeArticleFraming({
       contentItemId: articleId,
-      model,
+      ...(assigned.providerKey === "subq"
+        ? { decisionProvider: assigned.decisionProvider }
+        : { model: assigned.model }),
+      assignment,
       limits: agentUsageLimitsFromEnvironment(env),
       timeoutSeconds: env.AGENT_MODEL_TIMEOUT_SECONDS,
       initiatedByUserId: authorization.user.id,
@@ -61,6 +60,16 @@ export async function POST(
     }
     return apiError(422, "INVALID_MODEL_OUTPUT", result.message);
   } catch (error) {
+    if (error instanceof ModelCredentialUnavailableError) {
+      return apiError(
+        503,
+        "MODEL_NOT_CONFIGURED",
+        "No credential is configured for the assigned framing model. The article remains readable without analysis.",
+      );
+    }
+    if (error instanceof ModelConfigurationError) {
+      return apiError(409, "MODEL_CONFIGURATION_INVALID", error.message);
+    }
     return handleApiError(error);
   }
 }
