@@ -28,6 +28,31 @@ docs/             Product, methodology, and architecture documents
 Rule of thumb: business rules belong in `src/domain` or `src/modules`; pages and
 routes should stay thin.
 
+## Where does the reader interface live?
+
+The public reading experience is separate from the editorial workspace:
+
+- `/` is the news homepage: lead story, latest feed, category rails, and
+  publishers represented in the collected sample.
+- `/articles` is the filterable archive, `/articles/[articleId]` is one record,
+  `/stories` and `/stories/[storyId]` are coverage files, `/categories` browses
+  feed-supplied labels, and `/search` searches stored records only.
+- Operations, source management, framing, ownership, and claims remain under
+  the Workspace menu.
+
+Reader queries live in `src/modules/reader/queries.ts`. Display helpers live in
+`src/lib/presentation.ts`. Publisher-supplied text is cleaned by
+`src/modules/articles/text.ts` before it is stored or displayed.
+
+Two rules matter when extending the interface:
+
+1. Publisher attribution resolves from the original provider observation, not
+   from the API endpoint that delivered the record. An API provider is a
+   delivery channel.
+2. Article images render only from hosts allowed by the content security
+   policy. Everything else gets a branded fallback. Never invent an image URL
+   or weaken the policy just to make a card look fuller.
+
 ## How do I run it locally?
 
 ```sh
