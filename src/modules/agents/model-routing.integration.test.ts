@@ -27,6 +27,7 @@ import {
   ModelInvocationError,
   type ModelProvider,
 } from "@/modules/agents/model";
+import type { SubqHttpClient } from "@/modules/agents/subq-snap";
 import { setConfigurationValue } from "@/modules/configuration/settings";
 import {
   disableProviderCredential,
@@ -89,6 +90,24 @@ integrationDescribe("model routing and connectivity", () => {
     expect(
       modelProviderRegistry.google_ai_studio.capabilities?.capabilities,
     ).toEqual(["structured_output", "system_instruction"]);
+    expect(modelProviderRegistry.subq).toMatchObject({
+      providerKind: "decision",
+      implemented: true,
+      available: true,
+      capabilities: expect.objectContaining({
+        structuredOutput: true,
+        decisionQuestions: true,
+        systemInstruction: false,
+        streaming: false,
+      }),
+    });
+    expect(modelProviderRegistry.subq.capabilities?.capabilities).toEqual([
+      "structured_output",
+      "decision_questions",
+    ]);
+    expect(modelProviderRegistry.google_ai_studio.providerKind).toBe(
+      "text_generation",
+    );
     for (const providerKey of ["openai", "anthropic"] as const) {
       expect(modelProviderRegistry[providerKey]).toMatchObject({
         implemented: false,
@@ -104,6 +123,14 @@ integrationDescribe("model routing and connectivity", () => {
         "article_framing",
       ),
     ).toEqual(["structured_output"]);
+    const subq = modelProviderRegistry.subq.capabilities!;
+    expect(missingTaskCapabilities(subq, "article_framing")).toEqual([]);
+    expect(
+      missingTaskCapabilities(
+        { ...subq, capabilities: ["structured_output"] },
+        "article_framing",
+      ),
+    ).toEqual(["system_instruction", "decision_questions"]);
     expect(
       taskCategoryDefinitions.story_analysis.requiredCapabilities,
     ).toContain("structured_output");
@@ -118,6 +145,24 @@ integrationDescribe("model routing and connectivity", () => {
         taskCategory: "article_framing",
         providerKey: "google_ai_studio",
         modelIdentifier: "gemma-4-31b-it",
+      });
+
+      const subqConfigured = await setConfigurationValue({
+        path: "ai.routing",
+        value: {
+          defaultProvider: "google_ai_studio",
+          defaultModel: "gemma-4-31b-it",
+          tasks: {
+            article_framing: { provider: "subq", model: "subq-snap-1.3" },
+          },
+        },
+        changeReason: "SubQ framing routing test",
+      });
+      entryIds.push(subqConfigured.entry.id);
+      expect(await resolveModelAssignment("article_framing")).toMatchObject({
+        taskCategory: "article_framing",
+        providerKey: "subq",
+        modelIdentifier: "subq-snap-1.3",
       });
 
       const configured = await setConfigurationValue({
@@ -334,6 +379,50 @@ integrationDescribe("model routing and connectivity", () => {
         ],
       });
     }
+  });
+
+  it("probes SubQ connectivity through the model listing without usage records", async () => {
+    const paths: string[] = [];
+    const subqClient: SubqHttpClient = {
+      async request(input) {
+        paths.push(`${input.method} ${input.path}`);
+        return { status: 200, body: { data: [{ id: "subq-snap-1.3" }] } };
+      },
+    };
+    const result = await testModelConnectivity({
+      providerKey: "subq",
+      model: "subq-snap-1.3",
+      subqClient,
+      timeoutSeconds: 5,
+    });
+    expect(result).toMatchObject({
+      providerKey: "subq",
+      modelIdentifier: "subq-snap-1.3",
+      status: "ok",
+      usageRecorded: false,
+    });
+    expect(paths).toEqual(["GET /v1/models"]);
+
+    const rejecting: SubqHttpClient = {
+      async request() {
+        return {
+          status: 401,
+          body: {
+            detail: {
+              error_type: "authentication_error",
+              message: "invalid key",
+            },
+          },
+        };
+      },
+    };
+    expect(
+      await testModelConnectivity({
+        providerKey: "subq",
+        model: "subq-snap-1.3",
+        subqClient: rejecting,
+      }),
+    ).toMatchObject({ status: "not_configured", usageRecorded: false });
   });
 });
 
