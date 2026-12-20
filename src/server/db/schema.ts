@@ -222,6 +222,24 @@ export const collectionAuthorizationStatusEnum = pgEnum(
   ],
 );
 
+export const agentAutonomyLevelEnum = pgEnum("agent_autonomy_level", [
+  "propose",
+  "act_with_audit",
+  "act_and_self_correct",
+  "restricted",
+]);
+
+export const agentTaskStatusEnum = pgEnum("agent_task_status", [
+  "pending",
+  "queued",
+  "running",
+  "succeeded",
+  "failed",
+  "retry_wait",
+  "cancelled",
+  "quota_exhausted",
+]);
+
 export const correspondenceDirectionEnum = pgEnum("correspondence_direction", [
   "inbound",
   "outbound",
@@ -1995,5 +2013,177 @@ export const entityRelationshipReviews = pgTable(
       table.relationshipId,
     ),
     index("entity_relationship_reviews_time_idx").on(table.reviewedAt),
+  ],
+);
+
+export const agentDefinitions = pgTable(
+  "agent_definitions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agentKey: varchar("agent_key", { length: 80 }).notNull(),
+    name: varchar("name", { length: 200 }).notNull(),
+    description: text("description").notNull(),
+    role: varchar("role", { length: 80 }).notNull(),
+    version: varchar("version", { length: 40 }).notNull().default("1.0.0"),
+    active: boolean("active").notNull().default(false),
+    autonomyLevel: agentAutonomyLevelEnum("autonomy_level")
+      .notNull()
+      .default("propose"),
+    allowedCapabilities: jsonb("allowed_capabilities")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    allowedTools: jsonb("allowed_tools")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    permissionScope: jsonb("permission_scope")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    modelConfig: jsonb("model_config")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("agent_definitions_key_version_idx").on(
+      table.agentKey,
+      table.version,
+    ),
+    index("agent_definitions_active_idx").on(table.active),
+  ],
+);
+
+export const agentTasks = pgTable(
+  "agent_tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskType: varchar("task_type", { length: 120 }).notNull(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agentDefinitions.id),
+    input: jsonb("input").$type<Record<string, unknown>>().notNull(),
+    output: jsonb("output").$type<Record<string, unknown>>(),
+    status: agentTaskStatusEnum("status").notNull().default("pending"),
+    priority: integer("priority").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    queuedAt: timestamp("queued_at", { withTimezone: true }),
+    availableAt: timestamp("available_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    failedAt: timestamp("failed_at", { withTimezone: true }),
+    retryCount: integer("retry_count").notNull().default(0),
+    maxAttempts: integer("max_attempts").notNull().default(3),
+    executionTimeoutSeconds: integer("execution_timeout_seconds")
+      .notNull()
+      .default(60),
+    idempotencyKey: varchar("idempotency_key", { length: 200 }),
+    correlationId: varchar("correlation_id", { length: 200 }).notNull(),
+    cancellationRequestedAt: timestamp("cancellation_requested_at", {
+      withTimezone: true,
+    }),
+    errorCategory: varchar("error_category", { length: 80 }),
+    errorMessage: text("error_message"),
+    executionMetadata: jsonb("execution_metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    leaseTokenHash: varchar("lease_token_hash", { length: 64 }),
+    leaseExpiresAt: timestamp("lease_expires_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("agent_tasks_idempotency_key_idx").on(table.idempotencyKey),
+    index("agent_tasks_status_idx").on(table.status, table.createdAt),
+    index("agent_tasks_agent_idx").on(table.agentId),
+    index("agent_tasks_lease_idx").on(table.leaseExpiresAt),
+  ],
+);
+
+export const agentTaskAttempts = pgTable(
+  "agent_task_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    taskId: uuid("task_id")
+      .notNull()
+      .references(() => agentTasks.id, { onDelete: "cascade" }),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agentDefinitions.id),
+    attemptNumber: integer("attempt_number").notNull(),
+    modelProvider: varchar("model_provider", { length: 80 }).notNull(),
+    modelIdentifier: varchar("model_identifier", { length: 200 }).notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    resultStatus: varchar("result_status", { length: 40 }).notNull(),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    totalTokens: integer("total_tokens"),
+    cachedTokens: integer("cached_tokens"),
+    requestMetadata: jsonb("request_metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    responseMetadata: jsonb("response_metadata")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default({}),
+    errorCategory: varchar("error_category", { length: 80 }),
+    retryDecision: varchar("retry_decision", { length: 40 }),
+    durationMs: integer("duration_ms"),
+  },
+  (table) => [
+    uniqueIndex("agent_task_attempts_task_number_idx").on(
+      table.taskId,
+      table.attemptNumber,
+    ),
+    index("agent_task_attempts_agent_idx").on(table.agentId),
+  ],
+);
+
+export const agentUsageRecords = pgTable(
+  "agent_usage_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: varchar("provider", { length: 80 }).notNull(),
+    modelIdentifier: varchar("model_identifier", { length: 200 }).notNull(),
+    taskId: uuid("task_id").references(() => agentTasks.id, {
+      onDelete: "set null",
+    }),
+    attemptId: uuid("attempt_id").references(() => agentTaskAttempts.id, {
+      onDelete: "set null",
+    }),
+    agentId: uuid("agent_id").references(() => agentDefinitions.id, {
+      onDelete: "set null",
+    }),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    totalTokens: integer("total_tokens"),
+    cachedTokens: integer("cached_tokens"),
+    requestCount: integer("request_count").notNull().default(1),
+    durationMs: integer("duration_ms"),
+    estimatedCostMicros: integer("estimated_cost_micros").notNull().default(0),
+    recordedAt: timestamp("recorded_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("agent_usage_provider_time_idx").on(table.provider, table.recordedAt),
+    index("agent_usage_agent_time_idx").on(table.agentId, table.recordedAt),
   ],
 );
