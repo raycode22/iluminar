@@ -1,34 +1,35 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import type { ReactNode } from "react";
 import { getRealStory } from "@/modules/articles/queries";
-import { AnalysisPanel, PageIntro } from "@/components/analysis-components";
+import { PublisherMark } from "@/components/reader";
 import { StoryCorrectionControls } from "@/components/story-correction-controls";
+import {
+  formatManilaDate,
+  headlineSignals,
+  safeHttpUrl,
+  sharedHeadlineTerms,
+} from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
 
-function format(value: Date | string | null) {
-  if (!value) return "Not supplied";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? "Unavailable"
-    : new Intl.DateTimeFormat("en-PH", {
-        dateStyle: "medium",
-        timeStyle: "short",
-        timeZone: "Asia/Manila",
-      }).format(date);
-}
-
-function safeHttpUrl(value: string | null) {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:"
-      ? url.toString()
-      : null;
-  } catch {
-    return null;
-  }
+function HonestState({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="honest-state">
+      <span className="honest-state-icon" aria-hidden="true" />
+      <div>
+        <strong>{title}</strong>
+        <p>{children}</p>
+      </div>
+    </div>
+  );
 }
 
 export default async function StoryComparisonPage({
@@ -47,16 +48,12 @@ export default async function StoryComparisonPage({
     result = await getRealStory(parsed.data);
   } catch {
     return (
-      <div className="analysis-page">
-        <PageIntro
-          eyebrow="Layer 2 · Coverage Comparison"
-          title="Story comparison"
-          description="The story record could not be loaded."
-        />
-        <p className="registry-message registry-error" role="alert">
-          Story data is temporarily unavailable. No estimated or synthetic
-          figures are substituted.
-        </p>
+      <div className="article-shell">
+        <h1>Story coverage</h1>
+        <HonestState title="Story data is temporarily unavailable">
+          The record could not be read. No estimated or synthetic figures are
+          substituted.
+        </HonestState>
       </div>
     );
   }
@@ -69,153 +66,281 @@ export default async function StoryComparisonPage({
   const regions = new Set(
     result.items.flatMap((item) => item.geographicCoverage),
   );
+  const titles = result.items.map((item) => item.title);
+  const sharedTerms = sharedHeadlineTerms(titles);
+  const observedDates = result.items
+    .map((item) => item.publishedAt ?? item.collectedAt)
+    .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
 
   return (
-    <div className="analysis-page">
-      <PageIntro
-        eyebrow="Layer 2 · Coverage Comparison"
-        title={result.story.title}
-        description="Cross-publisher comparison of persisted article metadata. Headline differences are observations, not findings of bias or intent."
-      />
-      <Link className="inline-link" href="/stories">
-        Back to stories
-      </Link>
+    <div className="article-shell">
+      <nav className="breadcrumb" aria-label="Breadcrumb">
+        <Link href="/">News</Link>
+        <span aria-hidden="true">/</span>
+        <Link href="/stories">Stories</Link>
+        <span aria-hidden="true">/</span>
+        <span>Coverage file</span>
+      </nav>
 
-      <AnalysisPanel
-        title="Comparison summary"
-        description="Automatically derived from persisted records unless marked as reviewed."
-      >
-        <dl className="coverage-count-list">
-          <div>
-            <dt>Participating publishers</dt>
-            <dd>{publishers.size}</dd>
-          </div>
-          <div>
-            <dt>Article records</dt>
-            <dd>{result.items.length}</dd>
-          </div>
-          <div>
-            <dt>Languages supplied by feeds</dt>
-            <dd>{[...languages].join(", ") || "Not supplied"}</dd>
-          </div>
-          <div>
-            <dt>Verified geographic coverage</dt>
-            <dd>{[...regions].join(", ") || "Not verified"}</dd>
-          </div>
-          <div>
-            <dt>Story review status</dt>
-            <dd>
-              {result.story.reviewStatus} · method {result.story.methodVersion}
-            </dd>
-          </div>
-        </dl>
-        <p className="method-note">
-          Named sources, emphasized facts, and context require article-level
-          extraction or human review. They are shown as unavailable rather than
-          inferred from headlines.
+      <header className="article-header">
+        <p className="article-kicker">
+          Coverage file
+          <span aria-hidden="true">·</span>
+          <span>
+            {publishers.size} publisher{publishers.size === 1 ? "" : "s"}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {result.items.length} article{result.items.length === 1 ? "" : "s"}
+          </span>
         </p>
-      </AnalysisPanel>
-
-      <AnalysisPanel
-        title="Publisher comparison"
-        description="Original links, timestamps, and membership provenance for each article."
-      >
-        <div
-          className="table-scroll-region"
-          role="region"
-          aria-label="Cross-publisher article comparison"
-          tabIndex={0}
-        >
-          <table className="table table-zebra data-table">
-            <thead>
-              <tr>
-                <th scope="col">Publisher / headline</th>
-                <th scope="col">Published (PHT)</th>
-                <th scope="col">Language / type</th>
-                <th scope="col">Membership</th>
-                <th scope="col">Unavailable analysis</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.items.map((item) => {
-                const link = safeHttpUrl(item.canonicalUrl);
-                return (
-                  <tr key={item.contentItemId}>
-                    <th scope="row">
-                      {link ? (
-                        <a
-                          href={link}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                        >
-                          {item.title}
-                        </a>
-                      ) : (
-                        item.title
-                      )}
-                      <span className="table-secondary">
-                        {item.publisherName}
-                      </span>
-                      {item.author ? (
-                        <span className="table-secondary">
-                          Author: {item.author}
-                        </span>
-                      ) : null}
-                    </th>
-                    <td>
-                      {format(item.publishedAt)}
-                      <span className="table-secondary">
-                        Retrieved {format(item.collectedAt)}
-                      </span>
-                    </td>
-                    <td>
-                      {item.language ?? "Not supplied"}
-                      <span className="table-secondary">
-                        {item.languageSource
-                          ? `Language provenance: ${item.languageSource}`
-                          : "Language provenance unrecorded"}
-                      </span>
-                      <span className="table-secondary">
-                        {item.contentMode ?? "Type not supplied"}
-                      </span>
-                    </td>
-                    <td>
-                      {item.reviewStatus.replaceAll("_", " ")}
-                      <span className="table-secondary">
-                        Confidence {item.matchConfidence ?? "not scored"} ·{" "}
-                        {item.methodVersion}
-                      </span>
-                      <span className="table-secondary">
-                        {item.rationale ?? "No rationale recorded"}
-                      </span>
-                    </td>
-                    <td>
-                      <span>Named sources: not extracted</span>
-                      <span className="table-secondary">
-                        Key facts, framing, context, and differences: not
-                        assessed
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <h1 className="article-title">{result.story.title}</h1>
+        {result.story.summary ? (
+          <p className="article-excerpt">{result.story.summary}</p>
+        ) : (
+          <p className="article-byline">
+            A developing-event grouping from the explainable matcher. It is not
+            a verified event identity.
+          </p>
+        )}
+        <div className="article-byline">
+          <span>
+            Review status: {result.story.reviewStatus.replaceAll("_", " ")}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>Method {result.story.methodVersion}</span>
+          {observedDates.length > 0 ? (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>
+                Observed {formatManilaDate(observedDates[0])} to{" "}
+                {formatManilaDate(observedDates[observedDates.length - 1])}
+              </span>
+            </>
+          ) : null}
         </div>
-      </AnalysisPanel>
+      </header>
 
-      <AnalysisPanel
-        title="Correct this grouping"
-        description="Manual decisions are auditable and require editorial.mutate permission."
+      <section aria-labelledby="coverage-heading">
+        <div className="section-heading">
+          <h2 id="coverage-heading">Coverage in this sample</h2>
+          <span className="section-heading-link">
+            {publishers.size} publisher{publishers.size === 1 ? "" : "s"}
+          </span>
+        </div>
+        <div className="coverage-grid">
+          {result.items.map((item) => {
+            const link = safeHttpUrl(item.canonicalUrl);
+            return (
+              <article className="coverage-card" key={item.contentItemId}>
+                <header>
+                  <PublisherMark name={item.publisherName} />
+                  <strong>{item.publisherName}</strong>
+                </header>
+                <h3>
+                  <Link href={`/articles/${item.contentItemId}`}>
+                    {item.title}
+                  </Link>
+                </h3>
+                {item.permittedExcerpt ? (
+                  <p>{item.permittedExcerpt}</p>
+                ) : (
+                  <p>No permitted excerpt was supplied for this record.</p>
+                )}
+                <footer>
+                  <time
+                    dateTime={new Date(
+                      item.publishedAt ?? item.collectedAt,
+                    ).toISOString()}
+                  >
+                    {formatManilaDate(item.publishedAt ?? item.collectedAt)}
+                  </time>
+                  <span aria-hidden="true">·</span>
+                  <span>{item.language ?? "Language not supplied"}</span>
+                  {link ? (
+                    <a
+                      className="quiet-link"
+                      href={link}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      Original
+                    </a>
+                  ) : null}
+                </footer>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section aria-labelledby="headline-heading">
+        <div className="section-heading">
+          <h2 id="headline-heading">Headline comparison</h2>
+        </div>
+        <div className="reader-panel-body">
+          <p className="reader-panel-intro">
+            Automatic observations about the headlines themselves. Length,
+            punctuation, quotations, and numbers are counted, not interpreted.
+            They are not findings of bias or intent.
+          </p>
+          {sharedTerms.length > 0 ? (
+            <div>
+              <p className="eyebrow">
+                Distinctive terms shared across headlines
+              </p>
+              <div className="shared-terms">
+                {sharedTerms.map((term) => (
+                  <span className="shared-term" key={term}>
+                    {term}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          <div className="headline-compare">
+            {result.items.map((item) => {
+              const signals = headlineSignals(item.title);
+              return (
+                <div className="headline-row" key={item.contentItemId}>
+                  <h4>{item.title}</h4>
+                  <p className="method-note">{item.publisherName}</p>
+                  <div className="signal-chips">
+                    <span className="signal-chip">
+                      {signals.wordCount} words
+                    </span>
+                    {signals.isQuestion ? (
+                      <span className="signal-chip">Question form</span>
+                    ) : null}
+                    {signals.isExclamation ? (
+                      <span className="signal-chip">Exclamation</span>
+                    ) : null}
+                    {signals.quotedPhrases.map((phrase) => (
+                      <span className="signal-chip" key={phrase}>
+                        Quote: {phrase}
+                      </span>
+                    ))}
+                    {signals.numbers.map((number) => (
+                      <span className="signal-chip" key={number}>
+                        Number: {number}
+                      </span>
+                    ))}
+                    <span className="signal-chip">
+                      Opens: {signals.firstWords}…
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {result.items.length < 2 ? (
+            <HonestState title="Comparison needs more than one publisher">
+              Only one article is grouped into this story in the monitored
+              sample. Emphasis and narrative differences are not inferred from a
+              single headline.
+            </HonestState>
+          ) : null}
+        </div>
+      </section>
+
+      <div className="article-layout">
+        <section className="article-main" aria-labelledby="timeline-heading">
+          <div className="section-heading">
+            <h2 id="timeline-heading">Publication timeline</h2>
+          </div>
+          <ul className="timeline">
+            {result.items.map((item) => (
+              <li key={item.contentItemId}>
+                <time
+                  dateTime={new Date(
+                    item.publishedAt ?? item.collectedAt,
+                  ).toISOString()}
+                >
+                  {formatManilaDate(item.publishedAt ?? item.collectedAt)}
+                </time>
+                <div>
+                  <strong>{item.publisherName}</strong>
+                  <p className="method-note">{item.title}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <aside className="article-meta-panel" aria-label="Story summary">
+          <h2>At a glance</h2>
+          <dl className="metadata-list">
+            <div>
+              <dt>Publishers</dt>
+              <dd>{publishers.size}</dd>
+            </div>
+            <div>
+              <dt>Article records</dt>
+              <dd>{result.items.length}</dd>
+            </div>
+            <div>
+              <dt>Languages supplied</dt>
+              <dd>{[...languages].join(", ") || "Not supplied"}</dd>
+            </div>
+            <div>
+              <dt>Verified geographic coverage</dt>
+              <dd>{[...regions].join(", ") || "Not verified"}</dd>
+            </div>
+            <div>
+              <dt>Review status</dt>
+              <dd>{result.story.reviewStatus.replaceAll("_", " ")}</dd>
+            </div>
+          </dl>
+          <p className="method-note">
+            Publisher count uses original attribution, not API endpoints.
+            Geographic coverage is shown only when a source record verifies it.
+          </p>
+        </aside>
+      </div>
+
+      <section
+        className="reader-panel-body"
+        aria-labelledby="assessments-heading"
       >
-        <StoryCorrectionControls
-          storyId={result.story.id}
-          items={result.items.map((item) => ({
-            id: item.contentItemId,
-            title: item.title,
-          }))}
-        />
-      </AnalysisPanel>
+        <div className="section-heading">
+          <h2 id="assessments-heading">Framing and evidence</h2>
+        </div>
+        <HonestState title="Framing assessments: no records">
+          Tone, emphasis, named sources, and potential omissions require an
+          evidence-backed article-level assessment. None exists for these
+          articles yet. See the{" "}
+          <Link className="quiet-link" href="/framing">
+            framing matrix
+          </Link>
+          .
+        </HonestState>
+        <HonestState title="Claim evidence: no records">
+          No claims from this story have been linked to evidence. A model
+          suggestion is never presented as a verified fact. See{" "}
+          <Link className="quiet-link" href="/claims">
+            claim analysis
+          </Link>
+          .
+        </HonestState>
+      </section>
+
+      <details className="reader-panel">
+        <summary>Correct this grouping</summary>
+        <div className="reader-panel-body">
+          <p className="reader-panel-intro">
+            Manual include, exclude, merge, split, and retitle decisions are
+            audited and require editorial permission. They do not delete the
+            original matcher rationale.
+          </p>
+          <StoryCorrectionControls
+            storyId={result.story.id}
+            items={result.items.map((item) => ({
+              id: item.contentItemId,
+              title: item.title,
+            }))}
+          />
+        </div>
+      </details>
     </div>
   );
 }
