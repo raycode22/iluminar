@@ -1,5 +1,16 @@
 # Operations Runbook Outline
 
+> **Document scope:** this file covers local infrastructure, database, administrator, and
+> deployment operations. Agent operations and the owner dashboard are specified in
+> `docs/AI/OPERATIONS.md`; there is no duplicate runbook content between them.
+
+## Operations documentation paths
+
+- `docs/OPERATIONS.md`: PostgreSQL, migrations, credentials, administrator lifecycle,
+  ingestion execution, backups, and deployment readiness.
+- `docs/AI/OPERATIONS.md`: agent dashboard, owner controls, escalation, and autonomous
+  operational monitoring.
+
 Before public launch, document:
 
 - Local setup, seed fixtures, and reset.
