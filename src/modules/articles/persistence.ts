@@ -14,6 +14,10 @@ import {
   type ExistingArticleSnapshot,
 } from "@/modules/articles/duplicates";
 import { assignContentItemToStory } from "@/modules/stories/formation";
+import {
+  cleanDisplayText,
+  cleanPermittedExcerpt,
+} from "@/modules/articles/text";
 
 type Database = PostgresJsDatabase<typeof schema>;
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -117,17 +121,21 @@ export async function persistFeedItems(
 
   for (const rawItem of input.items) {
     const item: RssItem = {
-      title: rawItem.title,
+      title: cleanDisplayText(rawItem.title) || "Untitled",
       link: rawItem.link,
       guid: permission("guid") ? rawItem.guid : undefined,
-      author: permission("author") ? rawItem.author : undefined,
+      author: permission("author")
+        ? rawItem.author && cleanDisplayText(rawItem.author)
+        : undefined,
       publishedAt: permission("publishedAt") ? rawItem.publishedAt : undefined,
       updatedAt: permission("updatedAt") ? rawItem.updatedAt : undefined,
       permittedExcerpt: permission("permittedExcerpt")
-        ? rawItem.permittedExcerpt
+        ? (cleanPermittedExcerpt(rawItem.permittedExcerpt) ?? undefined)
         : undefined,
       language: permission("language") ? rawItem.language : undefined,
-      category: permission("category") ? rawItem.category : undefined,
+      category: permission("category")
+        ? rawItem.category && cleanDisplayText(rawItem.category)
+        : undefined,
       imageUrl: permission("imageUrl") ? rawItem.imageUrl : undefined,
     };
     const withheldFields = Object.entries({
