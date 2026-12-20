@@ -85,7 +85,7 @@ Keep job contracts independent of the queue implementation. Graphile Worker may 
 - Use provider-neutral interfaces and validated structured outputs if AI is later approved.
 - Store provider/model, prompt/method version, timestamps, provenance, and evaluation metadata.
 - Retrieved content is untrusted data, never instructions. AI output is not evidence.
-- Human review is required before consequential public source labels, ownership/conflict claims, or gap alerts are presented as established.
+- Consequential public source labels, ownership/conflict claims, or gap alerts require the versioned decision policy, Evidence Ledger references, and Integrity review; owner escalation applies to restricted or adverse findings.
 
 ## 11. Security and privacy
 
@@ -99,6 +99,16 @@ Apply `docs/SECURITY-ARCHITECTURE.md`. In particular: SSRF protection, URL/redir
 - Evaluation tests for orientation, rigor profiles, framing, claims, and coverage-gap alerts against human-reviewed Philippine examples.
 - Playwright tests for story comparison, source profiles, ownership disclosures, gap explanations, filters, correction/report flows, theme/density, responsive layout, and accessibility.
 - Test incomplete samples, unknown classifications, conflicting evidence, stale feeds, duplicates, corrections, and platform API failure.
+
+## 12A. AI orchestration (proposed)
+
+The autonomous operating model adds a provider-neutral agent runtime beside the
+modular monolith: LLM/embedding provider interfaces, structured outputs, tool grants,
+task leases and budgets, retries, observability, evidence retrieval, evaluation, and
+prompt/methodology versioning. Agent execution must be independent of the web request
+lifecycle and compatible with the eventual Cloudflare runtime. No agent runtime is
+implemented yet. See [AGENT-ARCHITECTURE.md](AI/AGENT-ARCHITECTURE.md) and
+[ADR-007](adr/ADR-007-truth-agent-orchestration.md).
 
 ## 13. Deployment stages
 
