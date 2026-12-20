@@ -12,6 +12,7 @@ import {
   uuid,
   uniqueIndex,
   varchar,
+  customType,
 } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -179,6 +180,12 @@ export const assessmentEvidenceRoleEnum = pgEnum("assessment_evidence_role", [
   "supports",
   "counterevidence",
   "context",
+]);
+
+export const framingReviewDecisionEnum = pgEnum("framing_review_decision", [
+  "accept",
+  "dispute",
+  "correct",
 ]);
 
 export const coverageGapTypeEnum = pgEnum("coverage_gap_type", [
@@ -775,23 +782,47 @@ export const evidenceItems = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [index("evidence_items_source_idx").on(table.sourceEntityId)],
+  (table) => [
+    index("evidence_items_source_idx").on(table.sourceEntityId),
+    // Ledger records deduplicate on (content item, source URL, evidence type).
+    // The predicate scopes the constraint to ledger rows, which always carry a
+    // provenance collector, and to rows tied to a content item. Other evidence
+    // writers (for example per-assessment framing evidence) may legitimately
+    // repeat the same source material.
+    uniqueIndex("evidence_items_ledger_dedupe_idx")
+      .on(table.contentItemId, table.sourceUrl, table.evidenceType)
+      .where(
+        sql`${table.provenance} ? 'collector' and ${table.contentItemId} is not null`,
+      ),
+  ],
 );
 
-export const claims = pgTable("claims", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  normalizedClaim: text("normalized_claim").notNull(),
-  sourceContentItemId: uuid("source_content_item_id").references(
-    () => contentItems.id,
-  ),
-  claimSpan: text("claim_span"),
-  scope: text("scope"),
-  methodVersion: varchar("method_version", { length: 80 }).notNull(),
-  reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
-});
+export const claims = pgTable(
+  "claims",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    normalizedClaim: text("normalized_claim").notNull(),
+    sourceContentItemId: uuid("source_content_item_id").references(
+      () => contentItems.id,
+    ),
+    claimSpan: text("claim_span"),
+    scope: text("scope"),
+    methodVersion: varchar("method_version", { length: 80 }).notNull(),
+    reviewStatus: reviewStatusEnum("review_status").notNull().default("draft"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    // Claims deduplicate on (source content item, normalized claim). The MD5
+    // expression keeps the index entry bounded for claims up to 4000 characters
+    // (a plain text index can exceed the btree row limit); recordClaim re-checks
+    // the exact text after a conflict.
+    uniqueIndex("claims_source_normalized_idx")
+      .on(table.sourceContentItemId, sql`md5(${table.normalizedClaim})`)
+      .where(sql`${table.sourceContentItemId} is not null`),
+  ],
+);
 
 export const claimEvidence = pgTable(
   "claim_evidence",
@@ -900,6 +931,100 @@ export const auditEvents = pgTable(
   (table) => [
     index("audit_events_actor_idx").on(table.actorUserId),
     index("audit_events_action_idx").on(table.action),
+  ],
+);
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+export const configurationEntries = pgTable(
+  "configuration_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    namespace: varchar("namespace", { length: 120 }).notNull(),
+    key: varchar("key", { length: 160 }).notNull(),
+    value: jsonb("value").$type<Record<string, unknown> | string>().notNull(),
+    schemaVersion: integer("schema_version").notNull().default(1),
+    updatedByUserId: uuid("updated_by_user_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("configuration_entries_namespace_key_idx").on(
+      table.namespace,
+      table.key,
+    ),
+  ],
+);
+
+export const configurationHistory = pgTable(
+  "configuration_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    entryId: uuid("entry_id")
+      .notNull()
+      .references(() => configurationEntries.id),
+    previousValue: jsonb("previous_value").$type<
+      Record<string, unknown> | string | null
+    >(),
+    nextValue: jsonb("next_value")
+      .$type<Record<string, unknown> | string>()
+      .notNull(),
+    changeReason: text("change_reason").notNull(),
+    actorUserId: uuid("actor_user_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("configuration_history_entry_idx").on(table.entryId),
+    index("configuration_history_created_idx").on(table.createdAt),
+  ],
+);
+
+export const providerCredentialTypeEnum = pgEnum("provider_credential_type", [
+  "ai_model",
+  "news_api",
+]);
+
+export const providerCredentialStatusEnum = pgEnum(
+  "provider_credential_status",
+  ["active", "disabled", "revoked"],
+);
+
+export const providerCredentials = pgTable(
+  "provider_credentials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    providerType: providerCredentialTypeEnum("provider_type").notNull(),
+    providerKey: varchar("provider_key", { length: 80 }).notNull(),
+    label: varchar("label", { length: 200 }).notNull(),
+    ciphertext: bytea("ciphertext").notNull(),
+    nonce: varchar("nonce", { length: 24 }).notNull(),
+    authTag: varchar("auth_tag", { length: 32 }).notNull(),
+    keyVersion: integer("key_version").notNull().default(1),
+    maskedHint: varchar("masked_hint", { length: 40 }).notNull(),
+    status: providerCredentialStatusEnum("status").notNull().default("active"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    rotatedAt: timestamp("rotated_at", { withTimezone: true }),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("provider_credentials_type_key_idx").on(
+      table.providerType,
+      table.providerKey,
+    ),
+    index("provider_credentials_status_idx").on(table.status),
   ],
 );
 
@@ -1437,6 +1562,44 @@ export const framingAssessmentEvidence = pgTable(
   ],
 );
 
+/**
+ * Append-only human review of a framing assessment. The original assessment
+ * and its evidence are never updated or deleted; a correction is stored here
+ * as corrected observations with its own rationale and evidence references.
+ */
+export const framingAssessmentReviews = pgTable(
+  "framing_assessment_reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    assessmentId: uuid("assessment_id")
+      .notNull()
+      .references(() => framingAssessments.id, { onDelete: "cascade" }),
+    decision: framingReviewDecisionEnum("decision").notNull(),
+    rationale: text("rationale").notNull(),
+    reviewerUserId: uuid("reviewer_user_id").references(() => users.id),
+    reviewerLabel: varchar("reviewer_label", { length: 200 }).notNull(),
+    evidenceReferences: jsonb("evidence_references")
+      .$type<Record<string, unknown>[]>()
+      .notNull()
+      .default([]),
+    correctedObservations: jsonb("corrected_observations").$type<Record<
+      string,
+      unknown
+    > | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("framing_assessment_reviews_assessment_idx").on(table.assessmentId),
+    index("framing_assessment_reviews_created_idx").on(table.createdAt),
+    check(
+      "framing_review_corrected_observations_check",
+      sql`${table.decision} <> 'correct' OR ${table.correctedObservations} IS NOT NULL`,
+    ),
+  ],
+);
+
 export const coverageGapAssessments = pgTable(
   "coverage_gap_assessments",
   {
@@ -1779,6 +1942,7 @@ export const ingestionProviders = pgTable("ingestion_providers", {
   eligibility: varchar("eligibility", { length: 40 })
     .notNull()
     .default("development_only"),
+  pollIntervalSeconds: integer("poll_interval_seconds").notNull().default(3600),
   docsUrl: text("docs_url").notNull(),
   lastConfiguredAt: timestamp("last_configured_at", { withTimezone: true })
     .notNull()
@@ -2185,5 +2349,24 @@ export const agentUsageRecords = pgTable(
   (table) => [
     index("agent_usage_provider_time_idx").on(table.provider, table.recordedAt),
     index("agent_usage_agent_time_idx").on(table.agentId, table.recordedAt),
+  ],
+);
+
+export const agentCallReservations = pgTable(
+  "agent_call_reservations",
+  {
+    slot: integer("slot").primaryKey(),
+    holder: varchar("holder", { length: 200 }).notNull(),
+    taskId: uuid("task_id").references(() => agentTasks.id, {
+      onDelete: "cascade",
+    }),
+    acquiredAt: timestamp("acquired_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("agent_call_reservations_expiry_idx").on(table.expiresAt),
+    index("agent_call_reservations_holder_idx").on(table.holder),
   ],
 );
