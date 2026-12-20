@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -13,6 +14,7 @@ const primaryNav = [
   { label: "News", href: "/", icon: "home" },
   { label: "Stories", href: "/stories", icon: "stories" },
   { label: "Categories", href: "/categories", icon: "coverage" },
+  { label: "Publishers", href: "/publishers", icon: "sources" },
   { label: "Media landscape", href: "/landscape", icon: "landscape" },
   { label: "Coverage", href: "/coverage", icon: "framing" },
 ] as const;
@@ -38,11 +40,13 @@ function NavLink({
   label,
   icon,
   pathname,
+  onNavigate,
 }: {
   href: string;
   label: string;
   icon: Parameters<typeof FluentIcon>[0]["name"];
   pathname: string;
+  onNavigate?: () => void;
 }) {
   const active = isActive(pathname, href);
   return (
@@ -51,6 +55,7 @@ function NavLink({
         href={href}
         className="nav-link"
         aria-current={active ? "page" : undefined}
+        onClick={onNavigate}
       >
         <FluentIcon className="nav-icon" name={icon} />
         <span>{label}</span>
@@ -62,7 +67,18 @@ function NavLink({
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { resolvedTheme, setTheme } = usePreferences();
   const pathname = usePathname();
-  const nextTheme = isDarkDaisyTheme(resolvedTheme) ? "light" : "dark";
+  const nextTheme = isDarkDaisyTheme(resolvedTheme)
+    ? "iluminar-light"
+    : "iluminar-dark";
+  const nextThemeLabel = isDarkDaisyTheme(resolvedTheme)
+    ? "Iluminar Light"
+    : "Iluminar Dark";
+  const mobileMenu = useRef<HTMLDetailsElement>(null);
+  const workspaceMenu = useRef<HTMLDetailsElement>(null);
+  const closeMenus = () => {
+    mobileMenu.current?.removeAttribute("open");
+    workspaceMenu.current?.removeAttribute("open");
+  };
 
   return (
     <div className="site-frame">
@@ -102,31 +118,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <button
               type="button"
               className="icon-button"
-              aria-label={`Switch to ${nextTheme} theme`}
-              title={`Switch to ${nextTheme} theme`}
+              aria-label={`Switch to ${nextThemeLabel} theme`}
+              title={`Switch to ${nextThemeLabel} theme`}
               onClick={() => setTheme(nextTheme)}
             >
               <FluentIcon
                 className="action-icon"
                 name={
-                  resolvedTheme === "dark" ? "weather_sunny" : "weather_moon"
+                  isDarkDaisyTheme(resolvedTheme)
+                    ? "weather_sunny"
+                    : "weather_moon"
                 }
               />
             </button>
 
-            <details className="workspace-menu">
+            <details className="workspace-menu" ref={workspaceMenu}>
               <summary>Workspace</summary>
               <div className="menu-panel">
                 <p className="menu-panel-label">Editorial & operations</p>
                 <ul>
                   {workspaceNav.map((item) => (
-                    <NavLink key={item.href} {...item} pathname={pathname} />
+                    <NavLink
+                      key={item.href}
+                      {...item}
+                      pathname={pathname}
+                      onNavigate={closeMenus}
+                    />
                   ))}
                 </ul>
               </div>
             </details>
 
-            <details className="mobile-nav">
+            <details className="mobile-nav" ref={mobileMenu}>
               <summary
                 className="icon-button mobile-nav-toggle"
                 aria-label="Open navigation menu"
@@ -137,19 +160,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <p className="menu-panel-label">Read</p>
                 <ul>
                   {primaryNav.map((item) => (
-                    <NavLink key={item.href} {...item} pathname={pathname} />
+                    <NavLink
+                      key={item.href}
+                      {...item}
+                      pathname={pathname}
+                      onNavigate={closeMenus}
+                    />
                   ))}
                   <NavLink
                     href="/search"
                     label="Search"
                     icon="claims"
                     pathname={pathname}
+                    onNavigate={closeMenus}
                   />
                 </ul>
                 <p className="menu-panel-label">Workspace</p>
                 <ul>
                   {workspaceNav.map((item) => (
-                    <NavLink key={item.href} {...item} pathname={pathname} />
+                    <NavLink
+                      key={item.href}
+                      {...item}
+                      pathname={pathname}
+                      onNavigate={closeMenus}
+                    />
                   ))}
                 </ul>
               </div>
@@ -180,7 +214,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <p className="menu-panel-label">Read</p>
               <Link href="/stories">Stories</Link>
               <Link href="/categories">Categories</Link>
+              <Link href="/publishers">Publishers</Link>
               <Link href="/search">Search</Link>
+              <Link href="/methodology">Methodology</Link>
               <Link href="/demo">Demo tour</Link>
             </div>
             <div>
