@@ -43,6 +43,40 @@ export type ApiRouteExpectation = {
 
 export const apiRouteMatrix: readonly ApiRouteExpectation[] = [
   {
+    path: "/api/admin/claims",
+    file: "src/app/api/admin/claims/route.ts",
+    methods: {
+      GET: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+      },
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+      },
+    },
+  },
+  {
+    path: "/api/admin/evidence",
+    file: "src/app/api/admin/evidence/route.ts",
+    methods: {
+      GET: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+      },
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+      },
+    },
+  },
+  {
     path: "/api/admin/audit",
     file: "src/app/api/admin/audit/route.ts",
     methods: { GET: { auth: "permission", permission: "users.manage" } },
@@ -233,6 +267,36 @@ export const apiRouteMatrix: readonly ApiRouteExpectation[] = [
         permission: "users.manage",
         guard: "administrator",
         csrf: true,
+      },
+    },
+  },
+  {
+    path: "/api/admin/orientation",
+    file: "src/app/api/admin/orientation/route.ts",
+    methods: {
+      GET: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+      },
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+      },
+    },
+  },
+  {
+    path: "/api/admin/orientation/[assessmentId]/review",
+    file: "src/app/api/admin/orientation/[assessmentId]/review/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+        uuidParams: ["assessmentId"],
       },
     },
   },
