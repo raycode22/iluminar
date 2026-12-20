@@ -67,6 +67,7 @@ export type ArticleListQuery = {
   pageSize: number;
   search: string;
   category?: string;
+  language?: string;
   endpointId?: string;
   publishedFrom?: string;
   publishedTo?: string;
@@ -88,6 +89,9 @@ export async function listRealArticles(query: ArticleListQuery) {
   }
   if (query.category) {
     filters.push(eq(contentItems.category, query.category));
+  }
+  if (query.language) {
+    filters.push(eq(contentItems.language, query.language));
   }
   if (query.endpointId) {
     filters.push(eq(contentItems.endpointId, query.endpointId));
@@ -249,6 +253,20 @@ export async function listArticleSourceFacets() {
     .orderBy(entities.canonicalName);
 }
 
+export async function listArticleLanguageFacets() {
+  return db
+    .select({
+      language: contentItems.language,
+      articleCount: count(contentItems.id),
+    })
+    .from(contentItems)
+    .where(
+      sql`${contentItems.language} is not null and ${contentItems.language} <> ''`,
+    )
+    .groupBy(contentItems.language)
+    .orderBy(desc(count(contentItems.id)));
+}
+
 export async function listPublishedSourceOptions() {
   return db
     .select({
@@ -380,6 +398,8 @@ export async function listReviewCandidates() {
 }
 
 export async function getPublisherDiversity() {
+  // API provider endpoints are delivery channels, not publishers. Their owner
+  // entities are excluded from identity and independence accounting.
   const publisherRows = await db
     .selectDistinct({
       entityId: entities.id,
@@ -387,7 +407,16 @@ export async function getPublisherDiversity() {
     })
     .from(contentItems)
     .innerJoin(sourceEndpoints, eq(contentItems.endpointId, sourceEndpoints.id))
-    .innerJoin(entities, eq(sourceEndpoints.ownerEntityId, entities.id));
+    .innerJoin(entities, eq(sourceEndpoints.ownerEntityId, entities.id))
+    .where(sql`${entities.metadata}->>'apiProvider' is distinct from 'true'`);
+
+  const attributedRows = await db
+    .select({ name: resolvedPublisherName, articleCount: count() })
+    .from(contentItems)
+    .innerJoin(sourceEndpoints, eq(contentItems.endpointId, sourceEndpoints.id))
+    .innerJoin(entities, eq(sourceEndpoints.ownerEntityId, entities.id))
+    .groupBy(resolvedPublisherName)
+    .orderBy(desc(count()));
 
   const relationships = publisherRows.length
     ? await db
@@ -418,9 +447,20 @@ export async function getPublisherDiversity() {
     .groupBy(contentItems.language)
     .orderBy(desc(count()));
 
+  const registeredNames = new Set(
+    publisherRows.map((row) => presentPublisherName(row.name).toLowerCase()),
+  );
+  const attributedPublisherNames = attributedRows.map((row) => ({
+    name: presentPublisherName(row.name),
+    articleCount: row.articleCount,
+  }));
   return {
     ...summarizePublisherIndependence(publisherRows, relationships),
     publishers: publisherRows,
     languages,
+    attributedPublisherNames,
+    attributionOnlyPublisherNames: attributedPublisherNames.filter(
+      (row) => !registeredNames.has(row.name.toLowerCase()),
+    ),
   };
 }
