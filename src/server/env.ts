@@ -17,6 +17,7 @@ const environmentSchema = z.object({
   NEWSDATAIO_KEY: z.string().min(1).optional(),
   GEMINI_API_KEY: z.string().min(1).optional(),
   GEMINI_MODEL: z.string().min(1).default("gemma-4-31b-it"),
+  CONFIG_ENCRYPTION_KEY: z.string().min(1).optional(),
   AGENT_MAX_TOKENS_PER_REQUEST: z.coerce
     .number()
     .int()
