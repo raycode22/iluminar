@@ -38,3 +38,25 @@ Automate basic checks and manually inspect keyboard navigation, focus, screen-re
 Test retries, idempotency, duplicate delivery, rate limits, source outages, partial failures, SSRF protections, hostile input, authorization, and prompt-injection isolation.
 
 Never report a test as passing unless it was actually executed. A successful build is not proof of analytical validity or production readiness.
+
+## Agent evaluation
+
+Agent acceptance requires more than unit and integration tests:
+
+- Deterministic unit tests for parsing, policy, and tool boundaries.
+- Integration tests against PostgreSQL with disposable databases.
+- Agent behavior evaluations against reviewed Philippine examples.
+- Evidence-grounding checks: every conclusion resolves to valid ledger records.
+- Citation validity and accessibility checks.
+- Contradiction-handling and abstention tests.
+- Prompt-injection and secret-exfiltration tests.
+- Regression datasets and model-version comparisons.
+- Cost and latency measurements.
+- Failure, lease-expiry, and recovery tests.
+- Authorization tests for each autonomy level and restricted action.
+
+Detection targets: unsupported conclusions, fabricated evidence, invalid citations,
+duplicate evidence counted as independent, incorrect source attribution, confidence
+inflation, unjustified certainty, and incorrect corrections. Evaluations are rerun when a
+model, prompt, tool, or methodology version changes, and results are retained with that
+version. See `docs/AI/AGENT-EVALUATION.md`.
