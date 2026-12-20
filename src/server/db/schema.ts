@@ -784,6 +784,7 @@ export const evidenceItems = pgTable(
   },
   (table) => [
     index("evidence_items_source_idx").on(table.sourceEntityId),
+    index("evidence_items_created_idx").on(table.createdAt),
     // Ledger records deduplicate on (content item, source URL, evidence type).
     // The predicate scopes the constraint to ledger rows, which always carry a
     // provenance collector, and to rows tied to a content item. Other evidence
@@ -821,6 +822,7 @@ export const claims = pgTable(
     uniqueIndex("claims_source_normalized_idx")
       .on(table.sourceContentItemId, sql`md5(${table.normalizedClaim})`)
       .where(sql`${table.sourceContentItemId} is not null`),
+    index("claims_created_idx").on(table.createdAt),
   ],
 );
 
@@ -840,6 +842,7 @@ export const claimEvidence = pgTable(
   },
   (table) => [
     uniqueIndex("claim_evidence_pk").on(table.claimId, table.evidenceItemId),
+    index("claim_evidence_evidence_idx").on(table.evidenceItemId),
   ],
 );
 
