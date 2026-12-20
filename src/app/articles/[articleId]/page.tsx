@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import type { ReactNode } from "react";
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
@@ -9,9 +8,16 @@ import {
   contentItemRevisions,
   ingestionDuplicateDecisions,
 } from "@/server/db/schema";
-import { getRealArticle } from "@/modules/articles/queries";
+import {
+  getRealArticle,
+  getPublisherDiversity,
+} from "@/modules/articles/queries";
+import { normalizePublisherName } from "@/modules/sources/identity";
 import { listProviderProvenanceForArticle } from "@/modules/reader/queries";
-import { PublisherMark } from "@/components/reader";
+import { HonestState, PublisherMark } from "@/components/reader";
+import { FramingAnalysisControl } from "@/components/framing-analysis-control";
+import { FramingAnalysisPanel } from "@/components/framing-analysis";
+import { getArticleFramingView } from "@/modules/framing/assessment";
 import { RelevanceReviewControls } from "@/components/relevance-review-controls";
 import {
   displayCategory,
@@ -22,24 +28,6 @@ import {
 } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
-
-function HonestState({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="honest-state">
-      <span className="honest-state-icon" aria-hidden="true" />
-      <div>
-        <strong>{title}</strong>
-        <p>{children}</p>
-      </div>
-    </div>
-  );
-}
 
 export default async function ArticleDetailPage({
   params,
@@ -68,34 +56,113 @@ export default async function ArticleDetailPage({
   }
   if (!row) notFound();
 
-  const [revisions, duplicateDecisions, relevanceReviews, providerRecords] =
-    await Promise.all([
-      db
-        .select()
-        .from(contentItemRevisions)
-        .where(eq(contentItemRevisions.contentItemId, row.article.id))
-        .orderBy(desc(contentItemRevisions.observedAt))
-        .limit(50),
-      db
-        .select()
-        .from(ingestionDuplicateDecisions)
-        .where(eq(ingestionDuplicateDecisions.contentItemId, row.article.id))
-        .orderBy(desc(ingestionDuplicateDecisions.createdAt))
-        .limit(50),
-      db
-        .select()
-        .from(articleRelevanceReviews)
-        .where(eq(articleRelevanceReviews.contentItemId, row.article.id))
-        .orderBy(desc(articleRelevanceReviews.reviewedAt))
-        .limit(50),
-      listProviderProvenanceForArticle(row.article.id),
-    ]);
+  const [
+    revisions,
+    duplicateDecisions,
+    relevanceReviews,
+    providerRecords,
+    framingView,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(contentItemRevisions)
+      .where(eq(contentItemRevisions.contentItemId, row.article.id))
+      .orderBy(desc(contentItemRevisions.observedAt))
+      .limit(50),
+    db
+      .select()
+      .from(ingestionDuplicateDecisions)
+      .where(eq(ingestionDuplicateDecisions.contentItemId, row.article.id))
+      .orderBy(desc(ingestionDuplicateDecisions.createdAt))
+      .limit(50),
+    db
+      .select()
+      .from(articleRelevanceReviews)
+      .where(eq(articleRelevanceReviews.contentItemId, row.article.id))
+      .orderBy(desc(articleRelevanceReviews.reviewedAt))
+      .limit(50),
+    listProviderProvenanceForArticle(row.article.id),
+    getArticleFramingView(row.article.id),
+  ]);
 
   const articleLink = safeHttpUrl(row.article.canonicalUrl);
   const feedLink = safeHttpUrl(row.endpointUrl);
   const image = renderableImageUrl(row.article.imageUrl);
   const observedAt = row.article.publishedAt ?? row.article.collectedAt;
   const relevance = row.article.relevanceClassification;
+
+  let publisherIdentity: "registered" | "attribution_only" | "unavailable" =
+    "unavailable";
+  try {
+    const diversity = await getPublisherDiversity();
+    const normalizedName = normalizePublisherName(row.publisherName);
+    const isRegistered = diversity.publishers.some(
+      (entry) => normalizePublisherName(entry.name) === normalizedName,
+    );
+    const isAttributed = diversity.attributedPublisherNames.some(
+      (entry) => normalizePublisherName(entry.name) === normalizedName,
+    );
+    publisherIdentity = isRegistered
+      ? "registered"
+      : isAttributed
+        ? "attribution_only"
+        : "unavailable";
+  } catch {
+    publisherIdentity = "unavailable";
+  }
+
+  const publisherIdentityLabel =
+    publisherIdentity === "registered"
+      ? "Registered source identity"
+      : publisherIdentity === "attribution_only"
+        ? "Attribution only"
+        : "Not resolved";
+  const framingState =
+    framingView.state === "available"
+      ? framingView.latestReview
+        ? `Review: ${framingView.latestReview.decision}`
+        : "Draft · no review"
+      : framingView.state === "not_analyzed"
+        ? "Not analyzed"
+        : framingView.state === "not_grouped"
+          ? "No story file"
+          : "Unavailable";
+  const glanceItems = [
+    {
+      label: "Philippine relevance",
+      value: relevance ? relevance.replaceAll("_", " ") : "Not assessed",
+      detail: "Classifier state",
+      href: "#relevance-details",
+    },
+    {
+      label: "Framing analysis",
+      value: framingState,
+      detail: "Machine assessment",
+      href: "#framing-details",
+    },
+    {
+      label: "Story membership",
+      value: row.storyId ? (row.storyTitle ?? "Grouped") : "Ungrouped",
+      detail: row.storyId ? "Coverage file" : "No story file",
+      href: "#record-details",
+    },
+    {
+      label: "Provider provenance",
+      value: `${providerRecords.length} observation${
+        providerRecords.length === 1 ? "" : "s"
+      }`,
+      detail: row.providerKey
+        ? providerDisplayName(row.providerKey)
+        : "Publisher feed",
+      href: "#provenance-details",
+    },
+    {
+      label: "Publisher identity",
+      value: publisherIdentityLabel,
+      detail: row.publisherDomain ?? row.publisherName,
+      href: "#record-details",
+    },
+  ];
 
   return (
     <div className="article-shell">
@@ -173,7 +240,29 @@ export default async function ArticleDetailPage({
             </div>
           </header>
 
-          <details className="reader-panel" open>
+          <nav aria-label="Analysis at a glance">
+            <h2 className="text-sm font-bold tracking-wide uppercase opacity-70">
+              Analysis at a glance
+            </h2>
+            <ul className="mt-2 grid list-none grid-cols-2 gap-2 p-0 sm:grid-cols-3 lg:grid-cols-5">
+              {glanceItems.map((item) => (
+                <li key={item.label}>
+                  <Link
+                    className="grid h-full gap-1 rounded-xl border border-base-300 bg-base-100 p-3 text-sm hover:border-primary"
+                    href={item.href}
+                  >
+                    <span className="text-xs tracking-wide uppercase opacity-70">
+                      {item.label}
+                    </span>
+                    <strong>{item.value}</strong>
+                    <span className="text-xs opacity-60">{item.detail}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <details className="reader-panel" id="record-details" open>
             <summary>What Iluminar recorded</summary>
             <div className="reader-panel-body">
               <p className="reader-panel-intro">
@@ -186,10 +275,6 @@ export default async function ArticleDetailPage({
                   <dd>{row.publisherName}</dd>
                 </div>
                 <div>
-                  <dt>Collection endpoint</dt>
-                  <dd>{feedLink ?? "Unavailable"}</dd>
-                </div>
-                <div>
                   <dt>Published</dt>
                   <dd>{formatManilaDate(row.article.publishedAt)}</dd>
                 </div>
@@ -198,7 +283,7 @@ export default async function ArticleDetailPage({
                   <dd>{formatManilaDate(row.article.collectedAt)}</dd>
                 </div>
                 <div>
-                  <dt>Category as supplied</dt>
+                  <dt>Category</dt>
                   <dd>
                     {row.article.category
                       ? displayCategory(row.article.category)
@@ -214,10 +299,22 @@ export default async function ArticleDetailPage({
                   <dd>{row.article.author ?? "Not supplied"}</dd>
                 </div>
                 <div>
-                  <dt>Acquisition</dt>
+                  <dt>Publisher identity basis</dt>
+                  <dd>{publisherIdentityLabel}</dd>
+                </div>
+                <div>
+                  <dt>Story membership</dt>
                   <dd>
-                    {row.article.acquisitionMethod} ·{" "}
-                    {row.article.extractionVersion}
+                    {row.storyId ? (
+                      <Link
+                        className="quiet-link"
+                        href={`/stories/${row.storyId}`}
+                      >
+                        {row.storyTitle ?? "Coverage file"}
+                      </Link>
+                    ) : (
+                      "Ungrouped"
+                    )}
                   </dd>
                 </div>
               </dl>
@@ -226,21 +323,54 @@ export default async function ArticleDetailPage({
                 observation when one exists. The API provider is a delivery
                 channel, not the publisher.
               </p>
+              <details className="reader-subpanel">
+                <summary>Technical record</summary>
+                <dl className="coverage-count-list">
+                  <div>
+                    <dt>Collection endpoint</dt>
+                    <dd>{feedLink ?? "Unavailable"}</dd>
+                  </div>
+                  <div>
+                    <dt>Acquisition method</dt>
+                    <dd>{row.article.acquisitionMethod}</dd>
+                  </div>
+                  <div>
+                    <dt>Extraction version</dt>
+                    <dd>{row.article.extractionVersion}</dd>
+                  </div>
+                  <div>
+                    <dt>Relevance classifier version</dt>
+                    <dd>
+                      {row.article.relevanceClassifierVersion ?? "Not assessed"}
+                    </dd>
+                  </div>
+                </dl>
+              </details>
             </div>
           </details>
 
-          <details className="reader-panel" open>
+          <details className="reader-panel" id="framing-details" open>
             <summary>Framing, claims, and evidence</summary>
             <div className="reader-panel-body">
-              <HonestState title="Article framing: not assessed">
-                No framing assessment exists for this article. Framing, headline
-                emphasis, tone, and potential omissions will appear only when an
-                assessment with evidence is recorded. See the{" "}
+              <h3 className="reader-panel-subheading">Article framing</h3>
+              <FramingAnalysisPanel view={framingView} />
+              <FramingAnalysisControl
+                articleId={row.article.id}
+                hasAssessment={framingView.state === "available"}
+                disabledReason={
+                  framingView.state === "not_grouped"
+                    ? "Group this article into a story before running a framing assessment."
+                    : undefined
+                }
+              />
+              <p className="method-note">
+                Framing is kept separate from publisher orientation and from
+                factual claim assessment. See the{" "}
                 <Link className="quiet-link" href="/framing">
                   framing matrix
                 </Link>
                 .
-              </HonestState>
+              </p>
               <HonestState title="Claims and evidence: not linked">
                 No claim extracted from this article has been assessed. Iluminar
                 does not treat a model output as verified evidence. See{" "}
@@ -250,24 +380,20 @@ export default async function ArticleDetailPage({
                 .
               </HonestState>
 
-              <h3 className="reader-panel-subheading">Philippine relevance</h3>
+              <h3 className="reader-panel-subheading" id="relevance-details">
+                Philippine relevance
+              </h3>
               <dl className="coverage-count-list">
                 <div>
                   <dt>Classification</dt>
                   <dd>{relevance?.replaceAll("_", " ") ?? "Not assessed"}</dd>
                 </div>
                 <div>
-                  <dt>Confidence</dt>
+                  <dt>AI relevance confidence</dt>
                   <dd>
                     {row.article.relevanceConfidence !== null
-                      ? `${row.article.relevanceConfidence}% (classifier, not a truth score)`
+                      ? `${row.article.relevanceConfidence}% (not a truth score)`
                       : "Not scored"}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Classifier version</dt>
-                  <dd>
-                    {row.article.relevanceClassifierVersion ?? "Not assessed"}
                   </dd>
                 </div>
               </dl>
@@ -285,7 +411,7 @@ export default async function ArticleDetailPage({
                   No classifier evidence is recorded.
                 </p>
               )}
-              <h4>Review decisions</h4>
+              <h4>Human review decisions</h4>
               {relevanceReviews.length === 0 ? (
                 <p className="method-note">
                   No human review has been recorded.
@@ -318,7 +444,7 @@ export default async function ArticleDetailPage({
             </div>
           </details>
 
-          <details className="reader-panel">
+          <details className="reader-panel" id="provenance-details">
             <summary>Provenance and revision history</summary>
             <div className="reader-panel-body">
               <h3 className="reader-panel-subheading">Provider observations</h3>
@@ -339,9 +465,6 @@ export default async function ArticleDetailPage({
                           : ""}{" "}
                         · disposition {record.disposition.replaceAll("_", " ")}{" "}
                         · {formatManilaDate(record.fetchedAt)}
-                      </p>
-                      <p>
-                        Provider article identifier: {record.providerArticleId}
                       </p>
                     </li>
                   ))}
