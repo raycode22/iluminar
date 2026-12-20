@@ -8,4 +8,5 @@
 - Rationale: Philippine media actors and coverage cannot be adequately described by a single imported ideological axis; transparency requires separate evidence-backed dimensions and temporal scope.
 - Safeguards: No real-source classification from examples alone; human review for consequential public labels; disclose methodology, evidence, confidence, sample, time window, and limitations. Gaps are not proof of suppression; conflict alerts are not proof of interference.
 - Consequences: Data model and evaluation strategy must preserve entity relationships, provenance, method versions, review history, and overlapping facets. Thresholds, source lists, and legal/policy details remain open pending research and approval.
+- Partially superseded by ADR-006 (2026-12-19): routine review is agent-operated under versioned policy; owner escalation remains for restricted actions and adverse findings. The five-category framework and separation of dimensions remain in force.
 - Revisit triggers: Evaluation shows systematic category bias, taxonomy no longer describes the media landscape, source/platform policies change, or human review finds persistent ambiguity.
