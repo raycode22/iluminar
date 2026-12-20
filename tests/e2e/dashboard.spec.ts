@@ -192,10 +192,16 @@ test("admin area redirects unauthenticated visitors to the labeled login page", 
   await page.goto("/admin/security");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
 
+  await page.goto("/admin/evidence");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
   await page.goto("/admin/agents");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
 
   await page.goto("/admin/analysis");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/orientation");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
 
   await page.goto("/admin/system-settings");
