@@ -6,7 +6,10 @@ import {
   analyzeArticleFraming,
   getArticleFramingView,
 } from "../src/modules/framing/assessment.ts";
-import { GemmaModelProvider } from "../src/modules/agents/gemini-gemma.ts";
+import {
+  createAssignedProvider,
+  resolveModelAssignment,
+} from "../src/modules/agents/model-routing.ts";
 import { agentUsageLimitsFromEnvironment } from "../src/modules/agents/usage-limits.ts";
 import {
   parseArguments,
@@ -19,20 +22,16 @@ runOperatorCommand("Framing analysis", async () => {
     article: { required: true },
     force: {},
   });
-  if (!env.GEMINI_API_KEY) {
-    throw new Error(
-      "GEMINI_API_KEY is not configured in the local environment",
-    );
-  }
   const articleId = z.uuid().parse(required(args, "article"));
   try {
-    const model = new GemmaModelProvider({
-      apiKey: env.GEMINI_API_KEY,
-      modelIdentifier: env.GEMINI_MODEL,
-    });
+    const assignment = await resolveModelAssignment("article_framing");
+    const assigned = await createAssignedProvider(assignment);
     const result = await analyzeArticleFraming({
       contentItemId: articleId,
-      model,
+      model: "model" in assigned ? assigned.model : undefined,
+      decisionProvider:
+        "decisionProvider" in assigned ? assigned.decisionProvider : undefined,
+      assignment,
       limits: agentUsageLimitsFromEnvironment(env),
       timeoutSeconds: env.AGENT_MODEL_TIMEOUT_SECONDS,
       force: Boolean(args.force),
