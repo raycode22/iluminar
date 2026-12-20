@@ -44,3 +44,13 @@ A change is complete only when applicable criteria are met.
 - Human maintainer reviews and approves.
 - GitHub publication preflight passes.
 - No prohibited AI/agent attribution or identity is present; required third-party notices remain intact.
+
+## Agent-specific criteria
+
+- The agent's autonomy level, tool grants, budgets, and escalation conditions are documented.
+- Every conclusion references Evidence Ledger records and a methodology version.
+- Outcome states and uncertainty are honest; an inconclusive result is acceptable.
+- Agent identity, model version, task id, and decision id are recorded; no human approval is fabricated.
+- Restricted actions are blocked and tested.
+- Evaluation gates for the agent version pass, including injection and evidence-grounding tests.
+- No existing security control, audit record, or publisher/provider restriction is weakened.
