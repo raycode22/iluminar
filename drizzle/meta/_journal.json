@@ -120,6 +120,48 @@
       "when": 1797691943386,
       "tag": "0016_smart_triathlon",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797746795327,
+      "tag": "0017_daily_gwen_stacy",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797755172517,
+      "tag": "0018_slow_freak",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797756808028,
+      "tag": "0019_fuzzy_sphinx",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797757384798,
+      "tag": "0020_tranquil_red_skull",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797760905889,
+      "tag": "0021_rainy_carmella_unuscione",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797765162191,
+      "tag": "0022_military_maginty",
+      "breakpoints": true
     }
   ]
 }
