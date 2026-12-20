@@ -47,6 +47,28 @@ function handlerBodies(source: string): Map<string, string> {
   return bodies;
 }
 
+/** Payload expressions passed to `Response.json(...)`, balanced by parens. */
+function responsePayloads(source: string): string[] {
+  // Comments are prose, not response fields, and may name forbidden columns.
+  const content = source.replace(/^\s*\/\/[^\n]*/gm, "");
+  const marker = "Response.json(";
+  const payloads: string[] = [];
+  let index = content.indexOf(marker);
+  while (index > -1) {
+    let cursor = index + marker.length;
+    let depth = 1;
+    while (cursor < content.length && depth > 0) {
+      const character = content[cursor];
+      if (character === "(") depth += 1;
+      else if (character === ")") depth -= 1;
+      cursor += 1;
+    }
+    payloads.push(content.slice(index + marker.length, cursor - 1));
+    index = content.indexOf(marker, cursor);
+  }
+  return payloads;
+}
+
 const allRoles: readonly IluminarRole[] = [
   "administrator",
   "editor",
@@ -356,6 +378,66 @@ describe("API route security matrix", () => {
     );
   });
 
+  it("keeps orientation administration administrator-only with session reviewer identity", () => {
+    const listFile = "src/app/api/admin/orientation/route.ts";
+    const reviewFile =
+      "src/app/api/admin/orientation/[assessmentId]/review/route.ts";
+    const listSource = routeSource(listFile);
+    const reviewSource = routeSource(reviewFile);
+
+    for (const [file, source] of [
+      [listFile, listSource],
+      [reviewFile, reviewSource],
+    ] as const) {
+      expect(source, file).toContain("requireAdministratorApi(request)");
+      // Reviewer identity is never accepted from the client.
+      expect(source, file).not.toMatch(/body\.reviewer(UserId|Label)/);
+    }
+
+    const serviceSource = routeSource(
+      "src/modules/auth/orientation-administration.ts",
+    );
+    expect(serviceSource).toContain(".strict()");
+    expect(serviceSource).not.toContain("reviewerUserId: z.");
+    expect(serviceSource).not.toContain("reviewerLabel: z.");
+
+    const listBodies = handlerBodies(listSource);
+    const get = listBodies.get("GET") ?? "";
+    const post = listBodies.get("POST") ?? "";
+
+    // Flat contract: no nested data.data and no umbrella catalogue.
+    expect(get).toContain(
+      "Response.json(await listOrientationAssessments(query))",
+    );
+    expect(get).not.toContain("data: {");
+    expect(get).not.toContain("umbrellaCatalogue");
+
+    expect(post).toContain(
+      "orientationProposalSchema.parse(await request.json())",
+    );
+    expect(post).toContain("reviewerUserId: authorization.user.id");
+    expect(post).toContain("reviewerLabel: authorization.user.displayName");
+
+    const reviewPost = handlerBodies(reviewSource).get("POST") ?? "";
+    expect(reviewPost).toContain("paramsSchema.parse(await context.params)");
+    expect(reviewPost).toContain(
+      "orientationReviewSchema.parse(await request.json())",
+    );
+    expect(reviewPost).toContain("reviewerUserId: authorization.user.id");
+    expect(reviewPost).toContain(
+      "reviewerLabel: authorization.user.displayName",
+    );
+    expect(reviewPost).toContain("OrientationServiceError");
+  });
+
+  it("never mutates a prior orientation assessment when reviewing", () => {
+    const source = routeSource(
+      "src/modules/auth/orientation-administration.ts",
+    );
+    expect(source).toContain("supersedesAssessmentId: assessment.id");
+    expect(source).not.toMatch(/\.update\(orientationAssessments\)/);
+  });
+
   it("does not project credential columns in any route query", () => {
     const credentialColumn =
       /\b(passwordHash|passwordSalt|tokenHash|claimTokenHash)\b/;
@@ -508,6 +590,24 @@ describe("API route security matrix", () => {
     expect(credential).toContain("previousStatus");
     expect(routing).toContain('path: "ai.routing"');
     expect(routing).toContain("actorUserId: authorization.user.id");
+  });
+
+  it("never returns encrypted material or plaintext secrets from AI credential routes", () => {
+    const files = [
+      "src/app/api/admin/ai/providers/route.ts",
+      "src/app/api/admin/ai/providers/[credentialId]/route.ts",
+      "src/app/api/admin/ai/providers/[credentialId]/test/route.ts",
+      "src/app/api/admin/ai/routing/route.ts",
+    ];
+    const forbidden =
+      /\b(ciphertext|nonce|authTag|encryptedSecret|plaintext|apiKey|secret)\b/;
+    for (const file of files) {
+      const payloads = responsePayloads(routeSource(file));
+      expect(payloads.length, file).toBeGreaterThan(0);
+      for (const payload of payloads) {
+        expect(payload, file).not.toMatch(forbidden);
+      }
+    }
   });
 
   it("keeps news provider routes administrator-only and secret-free", () => {
