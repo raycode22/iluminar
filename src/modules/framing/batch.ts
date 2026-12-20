@@ -4,8 +4,10 @@ import { contentItems } from "@/server/db/schema";
 import { readDailyModelUsage } from "@/modules/agents/executor";
 import {
   ModelInvocationError,
+  type ModelAssignment,
   type ModelProvider,
 } from "@/modules/agents/model";
+import type { SubqDecisionProvider } from "@/modules/agents/subq-snap";
 import {
   evaluateUsageLimits,
   type AgentUsageLimits,
@@ -141,6 +143,8 @@ export async function runFramingBatch(input: {
   candidates: FramingBatchCandidate[];
   limits: AgentUsageLimits;
   model?: ModelProvider;
+  decisionProvider?: SubqDecisionProvider;
+  assignment?: ModelAssignment;
   dryRun?: boolean;
   timeoutSeconds?: number;
   concurrencyWaitMs?: number;
@@ -153,10 +157,9 @@ export async function runFramingBatch(input: {
     outcomes: [],
   };
   if (input.dryRun) return result;
-  const model = input.model;
-  if (!model) {
+  if (!input.model && !input.decisionProvider && !input.assignment) {
     throw new Error(
-      "A model provider is required when the batch is not a dry run",
+      "A model provider, decision provider, or resolved assignment is required when the batch is not a dry run",
     );
   }
   const record = (outcome: FramingBatchOutcome) => {
@@ -187,7 +190,9 @@ export async function runFramingBatch(input: {
     try {
       const outcome = await analyzeArticleFraming({
         contentItemId: candidate.contentItemId,
-        model,
+        model: input.model,
+        decisionProvider: input.decisionProvider,
+        assignment: input.assignment,
         limits: input.limits,
         timeoutSeconds: input.timeoutSeconds,
         concurrencyWaitMs: input.concurrencyWaitMs,
