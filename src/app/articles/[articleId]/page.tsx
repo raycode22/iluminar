@@ -18,6 +18,8 @@ import { HonestState, PublisherMark } from "@/components/reader";
 import { FramingAnalysisControl } from "@/components/framing-analysis-control";
 import { FramingAnalysisPanel } from "@/components/framing-analysis";
 import { getArticleFramingView } from "@/modules/framing/assessment";
+import { listClaimsForContentItem } from "@/modules/claims/record";
+import { listEvidenceForContentItem } from "@/modules/evidence/record";
 import { RelevanceReviewControls } from "@/components/relevance-review-controls";
 import {
   displayCategory,
@@ -28,6 +30,18 @@ import {
 } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
+
+function plainReviewStatus(value: string) {
+  const labels: Record<string, string> = {
+    draft: "Draft",
+    under_review: "Being examined",
+    reviewed: "Reviewed",
+    disputed: "Disputed",
+    corrected: "Corrected",
+    superseded: "Updated assessment",
+  };
+  return labels[value] ?? value.replaceAll("_", " ");
+}
 
 export default async function ArticleDetailPage({
   params,
@@ -62,6 +76,8 @@ export default async function ArticleDetailPage({
     relevanceReviews,
     providerRecords,
     framingView,
+    evidenceRecords,
+    claimRecords,
   ] = await Promise.all([
     db
       .select()
@@ -83,6 +99,8 @@ export default async function ArticleDetailPage({
       .limit(50),
     listProviderProvenanceForArticle(row.article.id),
     getArticleFramingView(row.article.id),
+    listEvidenceForContentItem(row.article.id, 50).catch(() => null),
+    listClaimsForContentItem(row.article.id, 50).catch(() => null),
   ]);
 
   const articleLink = safeHttpUrl(row.article.canonicalUrl);
@@ -371,14 +389,91 @@ export default async function ArticleDetailPage({
                 </Link>
                 .
               </p>
-              <HonestState title="Claims and evidence: not linked">
-                No claim extracted from this article has been assessed. Iluminar
-                does not treat a model output as verified evidence. See{" "}
-                <Link className="quiet-link" href="/claims">
-                  claim analysis
-                </Link>
-                .
-              </HonestState>
+              <h3 className="reader-panel-subheading">Claims and evidence</h3>
+              {evidenceRecords === null || claimRecords === null ? (
+                <HonestState title="Claims and evidence: unavailable">
+                  The stored records could not be read. Nothing is estimated.
+                </HonestState>
+              ) : evidenceRecords.length === 0 && claimRecords.length === 0 ? (
+                <HonestState title="Claims and evidence: not linked">
+                  No evidence or claim has been recorded for this article yet. A
+                  claim is a statement to be checked, not a verified fact. See{" "}
+                  <Link className="quiet-link" href="/claims">
+                    claim analysis
+                  </Link>
+                  .
+                </HonestState>
+              ) : (
+                <div className="grid gap-3">
+                  <p className="method-note m-0">
+                    {evidenceRecords.length} evidence record
+                    {evidenceRecords.length === 1 ? "" : "s"} ·{" "}
+                    {claimRecords.length} claim
+                    {claimRecords.length === 1 ? "" : "s"} in the stored sample
+                  </p>
+                  <div>
+                    <h4>Where the information came from</h4>
+                    {evidenceRecords.length === 0 ? (
+                      <p className="method-note">No evidence records.</p>
+                    ) : (
+                      <ul className="evidence-list">
+                        {evidenceRecords.map((item) => {
+                          const link = safeHttpUrl(item.sourceUrl);
+                          return (
+                            <li key={item.id}>
+                              <strong>
+                                {item.evidenceType.replaceAll("_", " ")}
+                              </strong>
+                              <p>
+                                {link ? (
+                                  <a
+                                    className="quiet-link"
+                                    href={link}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                  >
+                                    Source: {new URL(link).hostname}
+                                  </a>
+                                ) : (
+                                  "Source link unavailable"
+                                )}{" "}
+                                ·{" "}
+                                <span className="signal-chip">
+                                  {plainReviewStatus(item.reviewStatus)}
+                                </span>
+                              </p>
+                              {item.permittedExcerpt ? (
+                                <p>{item.permittedExcerpt}</p>
+                              ) : null}
+                              <p>Recorded {formatManilaDate(item.createdAt)}</p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                  <div>
+                    <h4>AI-assisted analysis: claims</h4>
+                    {claimRecords.length === 0 ? (
+                      <p className="method-note">No claims recorded.</p>
+                    ) : (
+                      <ul className="evidence-list">
+                        {claimRecords.map((claim) => (
+                          <li key={claim.id}>
+                            <strong>{claim.normalizedClaim}</strong>
+                            <p>
+                              <span className="signal-chip">
+                                {plainReviewStatus(claim.reviewStatus)}
+                              </span>{" "}
+                              · Recorded {formatManilaDate(claim.createdAt)}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <h3 className="reader-panel-subheading" id="relevance-details">
                 Philippine relevance
