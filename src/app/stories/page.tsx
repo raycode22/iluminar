@@ -1,15 +1,23 @@
 import { RealStories } from "@/components/real-stories";
 import { PageIntro } from "@/components/analysis-components";
 
-export default function StoriesPage() {
+export const dynamic = "force-dynamic";
+
+export default async function StoriesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string }>;
+}) {
+  const { q } = await searchParams;
+  const search = q?.trim().slice(0, 200) ?? "";
   return (
-    <div className="analysis-page">
+    <div className="reader-page">
       <PageIntro
-        eyebrow="Layer 2 · Coverage Comparison"
-        title="Story coverage comparison"
-        description="Stories grouped from persisted articles by the explainable matcher. Uncertain matches require human review, and a story is a developing-event grouping rather than a verified event identity."
+        eyebrow="Layer 2 · Coverage comparison"
+        title="Stories"
+        description="Story files group articles about a developing event. Grouping is explainable and correctable; it is not a verified event identity, and a single-publisher file does not establish independent coverage."
       />
-      <RealStories />
+      <RealStories search={search} />
     </div>
   );
 }
