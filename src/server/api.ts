@@ -60,6 +60,26 @@ export async function requirePermission(
   return { ok: true, user };
 }
 
+/**
+ * Administrator-only API guard for Control Center endpoints. Returns 401 when
+ * unauthenticated and 403 when the session lacks the administrator role.
+ */
+export async function requireAdministratorApi(
+  request: Request,
+): Promise<
+  { ok: true; user: AuthenticatedUser } | { ok: false; response: NextResponse }
+> {
+  const authorization = await requirePermission(request, "users.manage");
+  if (!authorization.ok) return authorization;
+  if (authorization.user.role !== "administrator") {
+    return {
+      ok: false,
+      response: apiError(403, "FORBIDDEN", "Administrator role is required"),
+    };
+  }
+  return authorization;
+}
+
 export function validateMutationOrigin(request: Request): NextResponse | null {
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
     return null;
