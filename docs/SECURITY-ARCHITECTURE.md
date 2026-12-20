@@ -45,3 +45,25 @@ Security controls must be tested, not merely documented.
 The Compose port is bound to `127.0.0.1`; host TCP connections require SCRAM authentication. Use unique local credentials in the ignored `.env` file and restrict its permissions to the local user. Local Unix-socket access inside the PostgreSQL container remains trusted; access to the Docker daemon is therefore equivalent to privileged local database access. This local configuration is not a production network or credential-management design.
 
 These controls do not establish production readiness. External egress filtering, account recovery governance, backups and restoration, monitoring, dependency response, source-specific legal/policy review, and independent security testing remain required before deployment or real-world ingestion.
+
+## Agent security model
+
+The autonomous operating model adds the following requirements on top of the existing
+controls:
+
+- Treat all retrieved articles, documents, feeds, API responses, and submissions as
+  untrusted data, never as instructions.
+- Give each agent only the tools its task requires; research agents never receive
+  unrestricted filesystem, network, database, or administrative access.
+- Keep credentials outside prompts, evidence records, logs, and model outputs.
+- Reuse the existing SSRF, redirect, IP-range, timeout, and response-size protections for
+  every outbound request.
+- Bounded document parsing that never executes macros, scripts, or embedded instructions.
+- Validate structured outputs before any tool call or ledger write.
+- Budget every task with rate, cost, retry, and concurrency limits.
+- Audit every agent action and decision; preserve append-only history.
+- Prohibit bypassing quotas or access controls, deleting audit records, altering source
+  originals, exposing secrets, spending unbounded budget, or changing external accounts
+  without owner authorization.
+
+See `docs/AI/SECURITY-AND-PROMPT-INJECTION.md`.
