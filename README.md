@@ -1,6 +1,6 @@
 # Iluminar
 
-Iluminar is a Philippine-focused news intelligence platform for understanding how stories are covered across media sources.
+Iluminar is an AI-autonomous Philippine news intelligence, evidence investigation, and media-comparison platform for understanding how stories are covered across media sources. The owner is the sole human orchestrator; the autonomous operating model is documented in [docs/AI](docs/AI/AUTONOMOUS-OPERATING-MODEL.md).
 
 It brings source discovery, cross-source comparison, coverage analysis, ownership context, and claim evidence into a structured, transparent research experience.
 
