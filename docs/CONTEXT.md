@@ -14,3 +14,9 @@ The stack is strict TypeScript, Next.js, PostgreSQL, Drizzle, Tailwind CSS v4, d
 
 The UI uses Color Hunt seeds `#19183B`, `#708993`, `#A1C2BD`, and `#E7F2EF`, System/Light/Dark appearance, and Compact/Comfortable/Spacious density.
 The analytical framework has eight separate dimensions: political alignment, institutional orientation, editorial perspective, ownership and interests, issue-based perspective, geographic perspective, coverage diversity, and article framing. The three product layers are Media Landscape, Coverage Comparison, and Claim Analysis. See `MEDIA-INTELLIGENCE-METHODOLOGY.md` for definitions and guardrails.
+
+**Strategic direction:** Iluminar is now designed as an AI-autonomous platform. The
+owner is the sole human orchestrator; specialized agents perform routine work under
+policy. See `docs/AI/AUTONOMOUS-OPERATING-MODEL.md`. The human-review language above
+describes the preserved evidence standard and existing records, not a planned editorial
+workforce.
