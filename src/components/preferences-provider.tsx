@@ -8,23 +8,18 @@ import {
 } from "react";
 
 export const daisyThemeNames = [
-  "light",
-  "dark",
-  "corporate",
-  "nord",
-  "silk",
-  "business",
-  "forest",
-  "coffee",
-  "dracula",
+  "iluminar-light",
+  "iluminar-dark",
+  "editorial-paper",
+  "coastal-sage",
+  "ocean-slate",
+  "midnight-indigo",
 ] as const;
 
 const darkDaisyThemeNames = new Set<string>([
-  "dark",
-  "business",
-  "forest",
-  "coffee",
-  "dracula",
+  "iluminar-dark",
+  "ocean-slate",
+  "midnight-indigo",
 ]);
 
 export type DaisyThemeName = (typeof daisyThemeNames)[number];
@@ -122,7 +117,11 @@ export function PreferencesProvider({
     getPrefersDarkServerSnapshot,
   );
   const resolvedTheme: ResolvedTheme =
-    theme === "system" ? (prefersDark ? "dark" : "light") : theme;
+    theme === "system"
+      ? prefersDark
+        ? "iluminar-dark"
+        : "iluminar-light"
+      : theme;
 
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
@@ -134,7 +133,11 @@ export function PreferencesProvider({
     window.dispatchEvent(new Event("iluminar-preferences-change"));
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const nextTheme =
-      value === "system" ? (media.matches ? "dark" : "light") : value;
+      value === "system"
+        ? media.matches
+          ? "iluminar-dark"
+          : "iluminar-light"
+        : value;
     document.documentElement.dataset.theme = nextTheme;
   };
 
