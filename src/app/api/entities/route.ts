@@ -8,6 +8,7 @@ import {
   requirePermission,
   validateMutationOrigin,
 } from "@/server/api";
+import { enforcePublicReadLimit } from "@/modules/auth/request-rate-limit";
 
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -37,6 +38,12 @@ const createEntitySchema = z.object({
 
 export async function GET(request: Request) {
   try {
+    const limited = await enforcePublicReadLimit(
+      db,
+      request,
+      "public-reader-entities",
+    );
+    if (limited) return limited;
     const url = new URL(request.url);
     const query = querySchema.parse({
       page: url.searchParams.get("page") ?? 1,
@@ -50,7 +57,14 @@ export async function GET(request: Request) {
       : undefined;
     const [rows, [{ value: total }]] = await Promise.all([
       db
-        .select()
+        .select({
+          id: entities.id,
+          canonicalName: entities.canonicalName,
+          entityType: entities.entityType,
+          aliases: entities.aliases,
+          canonicalDomain: entities.canonicalDomain,
+          publicDocumentationUrl: entities.publicDocumentationUrl,
+        })
         .from(entities)
         .where(where)
         .orderBy(desc(entities.createdAt))
