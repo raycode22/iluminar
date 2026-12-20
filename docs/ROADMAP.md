@@ -79,3 +79,10 @@ The roadmap sequences product trust and data quality before automated analysis. 
 - Configure Supabase hosted PostgreSQL and Cloudflare connectivity only after approval.
 - Test migrations, backups, restore, secrets, observability, and rollback.
 - Staging and production require separate explicit approvals.
+
+# Autonomous roadmap (supersedes the human-operated Milestone 7.5 direction)
+
+The authoritative dependency-ordered roadmap with objectives, scopes, dependencies,
+database/API/UI implications, agent capabilities, security, testing, acceptance criteria,
+and exclusions is in [docs/AI/AUTONOMOUS-ROADMAP.md](AI/AUTONOMOUS-ROADMAP.md).
+Milestone 7.5 in its previous human-operated form remains superseded.
