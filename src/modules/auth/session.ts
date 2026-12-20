@@ -20,6 +20,12 @@ export function createSessionToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+function isValidSessionToken(
+  token: string | null | undefined,
+): token is string {
+  return Boolean(token && /^[A-Za-z0-9_-]{43}$/.test(token));
+}
+
 function getSessionToken(request: Request): string | null {
   const cookie = request.headers.get("cookie");
   const match = cookie
@@ -30,7 +36,7 @@ function getSessionToken(request: Request): string | null {
 
   try {
     const token = decodeURIComponent(match.slice(match.indexOf("=") + 1));
-    return /^[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
+    return isValidSessionToken(token) ? token : null;
   } catch {
     return null;
   }
@@ -62,8 +68,18 @@ export type AuthenticatedUser = {
 export async function getSession(
   request: Request,
 ): Promise<AuthenticatedUser | null> {
-  const token = getSessionToken(request);
-  if (!token) return null;
+  return getSessionByToken(getSessionToken(request));
+}
+
+/**
+ * Shared session lookup for callers that already hold a cookie value
+ * (for example server components reading `next/headers`). Hashing and
+ * expiry/revocation checks live only here.
+ */
+export async function getSessionByToken(
+  token: string | null | undefined,
+): Promise<AuthenticatedUser | null> {
+  if (!isValidSessionToken(token)) return null;
 
   const [row] = await db
     .select({
@@ -100,4 +116,31 @@ export async function revokeSession(request: Request): Promise<void> {
     .update(sessions)
     .set({ revokedAt: new Date() })
     .where(eq(sessions.tokenHash, hashToken(token)));
+}
+
+export type RevokeUserSessionsOptions = {
+  now?: Date;
+  /** Reuse a caller's transaction so credential changes and revocation commit together. */
+  database?: Pick<typeof db, "update">;
+};
+
+export type RevokeUserSessionsResult = {
+  revoked: number;
+};
+
+/**
+ * Invalidates every not-yet-revoked session for one user. Rows are retained
+ * with `revokedAt` set so `getSession` rejects their cookies and the history
+ * stays auditable. Idempotent: a second call revokes nothing.
+ */
+export async function revokeUserSessions(
+  userId: string,
+  options: RevokeUserSessionsOptions = {},
+): Promise<RevokeUserSessionsResult> {
+  const revoked = await (options.database ?? db)
+    .update(sessions)
+    .set({ revokedAt: options.now ?? new Date() })
+    .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+    .returning({ id: sessions.id });
+  return { revoked: revoked.length };
 }
