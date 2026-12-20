@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { afterAll, describe, expect, it } from "vitest";
 import { GET as listUsers } from "@/app/api/admin/users/route";
@@ -109,6 +109,23 @@ integrationDescribe("user administration", () => {
 
   it("guards the last administrator and audits role changes", async () => {
     if (!testDb) throw new Error("TEST_DATABASE_URL is required");
+    // Park administrators left by other files so this scenario controls the
+    // last-administrator state deterministically.
+    const parked = await testDb
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.role, "administrator"), eq(users.status, "active")));
+    if (parked.length > 0) {
+      await testDb
+        .update(users)
+        .set({ status: "deactivated" })
+        .where(
+          inArray(
+            users.id,
+            parked.map((row) => row.id),
+          ),
+        );
+    }
     const administrator = await createUserWithSession("administrator");
     const secondAdministrator = await createUserWithSession("administrator");
     try {
@@ -148,6 +165,17 @@ integrationDescribe("user administration", () => {
       });
     } finally {
       await cleanupUsers([administrator.id, secondAdministrator.id]);
+      if (parked.length > 0) {
+        await testDb
+          .update(users)
+          .set({ status: "active" })
+          .where(
+            inArray(
+              users.id,
+              parked.map((row) => row.id),
+            ),
+          );
+      }
     }
   });
 
