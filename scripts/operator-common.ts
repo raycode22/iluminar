@@ -32,7 +32,10 @@ export function createLocalDatabase() {
 
 export function parseArguments(
   argv: string[],
-  specifications: Record<string, { required?: boolean; repeatable?: boolean }>,
+  specifications: Record<
+    string,
+    { required?: boolean; repeatable?: boolean; flag?: boolean }
+  >,
 ): Record<string, string[]> {
   const result: Record<string, string[]> = {};
   for (let index = 0; index < argv.length; index += 1) {
@@ -44,6 +47,13 @@ export function parseArguments(
     const specification = specifications[name];
     if (!specification) {
       throw new Error(`Unknown option: --${name}`);
+    }
+    if (specification.flag) {
+      if (result[name]) {
+        throw new Error(`Option --${name} was supplied more than once`);
+      }
+      result[name] = ["true"];
+      continue;
     }
     const value = argv[index + 1];
     if (value === undefined || value.startsWith("--")) {
