@@ -9,6 +9,7 @@ import {
   getSyntheticArticles,
   getSyntheticSource,
 } from "@/fixtures/synthetic-demo-data";
+import { HeadlineComparison, PublisherMark } from "@/components/reader";
 import {
   syntheticArticles,
   syntheticStories,
@@ -72,67 +73,103 @@ export default function StoriesPage() {
                   {story.clusterReviewStatus}
                 </p>
 
-                <AnalysisPanel
-                  title="Coverage timeline"
-                  description="Original publication time and later observed updates are shown separately."
-                >
-                  <div
-                    className="table-scroll-region"
-                    role="region"
-                    aria-label={`Coverage timeline for ${story.title}`}
-                    tabIndex={0}
-                  >
-                    <table className="table table-zebra data-table">
-                      <caption className="sr-only">
-                        Synthetic coverage timeline for {story.title}
-                      </caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">Publisher</th>
-                          <th scope="col">Headline</th>
-                          <th scope="col">Published (PHT)</th>
-                          <th scope="col">Updated (PHT)</th>
-                          <th scope="col">Mode / language</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {articles.map((article) => {
-                          const source = getSyntheticSource(article.sourceId);
-                          if (!source) {
-                            throw new Error(
-                              `Synthetic article ${article.id} has no source profile`,
+                <div className="coverage-grid">
+                  {articles.map((article) => {
+                    const source = getSyntheticSource(article.sourceId);
+                    if (!source) return null;
+                    return (
+                      <article className="coverage-card" key={article.id}>
+                        <header>
+                          <PublisherMark name={source.publisherName} />
+                          <strong>{source.publisherName}</strong>
+                        </header>
+                        <h3>{article.headline}</h3>
+                        <p>
+                          {article.contentMode} · {article.language}
+                        </p>
+                        <footer>
+                          <time dateTime={article.publishedAt}>
+                            {formatPhilippineTime(article.publishedAt)}
+                          </time>
+                          <span>Fictional publisher</span>
+                        </footer>
+                      </article>
+                    );
+                  })}
+                </div>
+
+                <HeadlineComparison
+                  headlines={articles.map((article) => ({
+                    key: article.id,
+                    title: article.headline,
+                    publisherName:
+                      getSyntheticSource(article.sourceId)?.publisherName ??
+                      "Fictional publisher",
+                  }))}
+                  intro="Lexical observations of these fictional headlines. Length, punctuation, quotes, and numbers are counted; nothing is interpreted as bias or intent."
+                />
+
+                <details className="reader-panel">
+                  <summary>Coverage timeline table</summary>
+                  <div className="reader-panel-body">
+                    <div
+                      className="table-scroll-region"
+                      role="region"
+                      aria-label={`Coverage timeline for ${story.title}`}
+                      tabIndex={0}
+                    >
+                      <table className="table table-zebra data-table">
+                        <caption className="sr-only">
+                          Synthetic coverage timeline for {story.title}
+                        </caption>
+                        <thead>
+                          <tr>
+                            <th scope="col">Publisher</th>
+                            <th scope="col">Headline</th>
+                            <th scope="col">Published (PHT)</th>
+                            <th scope="col">Updated (PHT)</th>
+                            <th scope="col">Mode / language</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {articles.map((article) => {
+                            const source = getSyntheticSource(article.sourceId);
+                            if (!source) {
+                              throw new Error(
+                                `Synthetic article ${article.id} has no source profile`,
+                              );
+                            }
+                            return (
+                              <tr key={article.id}>
+                                <th scope="row">{source.publisherName}</th>
+                                <td>
+                                  <a
+                                    href={article.canonicalUrl}
+                                    rel="noopener noreferrer"
+                                    target="_blank"
+                                  >
+                                    {article.headline}
+                                  </a>
+                                </td>
+                                <td>
+                                  {formatPhilippineTime(article.publishedAt)}
+                                </td>
+                                <td>
+                                  {article.updatedAt
+                                    ? formatPhilippineTime(article.updatedAt)
+                                    : "No update observed"}
+                                </td>
+                                <td>
+                                  {article.contentMode} · {article.language}
+                                </td>
+                              </tr>
                             );
-                          }
-                          return (
-                            <tr key={article.id}>
-                              <th scope="row">{source.publisherName}</th>
-                              <td>
-                                <a
-                                  href={article.canonicalUrl}
-                                  rel="noopener noreferrer"
-                                  target="_blank"
-                                >
-                                  {article.headline}
-                                </a>
-                              </td>
-                              <td>
-                                {formatPhilippineTime(article.publishedAt)}
-                              </td>
-                              <td>
-                                {article.updatedAt
-                                  ? formatPhilippineTime(article.updatedAt)
-                                  : "No update observed"}
-                              </td>
-                              <td>
-                                {article.contentMode} · {article.language}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
-                </AnalysisPanel>
+                </details>
 
                 {excluded.length > 0 ? (
                   <details className="excluded-items">
@@ -150,7 +187,10 @@ export default function StoriesPage() {
                     </ul>
                   </details>
                 ) : null}
-                <Link className="inline-link" href={`/framing#${story.id}`}>
+                <Link
+                  className="inline-link"
+                  href={`/demo/framing#${story.id}`}
+                >
                   Compare headlines and framing
                 </Link>
               </article>
