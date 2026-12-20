@@ -9,12 +9,13 @@ import {
   validateMutationOrigin,
 } from "@/server/api";
 import { cancelAgentTask } from "@/modules/agents/executor";
+import { redactSensitive } from "@/modules/agents/redaction";
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ taskId: string }> },
 ) {
-  const authorization = await requirePermission(request, "content.read");
+  const authorization = await requirePermission(request, "editorial.propose");
   if (!authorization.ok) return authorization.response;
   try {
     const { taskId } = z
@@ -48,8 +49,14 @@ export async function GET(
     return Response.json({
       data: {
         ...task,
+        input: redactSensitive(task.input),
+        output: redactSensitive(task.output),
+        executionMetadata: redactSensitive(task.executionMetadata),
         leaseTokenHash: undefined,
-        attempts,
+        attempts: attempts.map((attempt) => ({
+          ...attempt,
+          requestMetadata: undefined,
+        })),
       },
     });
   } catch (error) {
