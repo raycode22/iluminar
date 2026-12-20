@@ -9,33 +9,55 @@ import {
 } from "@/components/preferences-provider";
 import { FluentIcon } from "@/components/fluent-icon";
 
-const navItems = [
-  { label: "Dashboard", href: "/", icon: "home" },
-  { label: "Articles", href: "/articles", icon: "stories" },
+const primaryNav = [
+  { label: "News", href: "/", icon: "home" },
   { label: "Stories", href: "/stories", icon: "stories" },
-  { label: "Operations", href: "/operations", icon: "settings" },
-  { label: "Sources", href: "/sources", icon: "sources" },
-  { label: "Media Landscape", href: "/landscape", icon: "landscape" },
-  { label: "Coverage", href: "/coverage", icon: "coverage" },
+  { label: "Categories", href: "/categories", icon: "coverage" },
+  { label: "Media landscape", href: "/landscape", icon: "landscape" },
+  { label: "Coverage", href: "/coverage", icon: "framing" },
+] as const;
+
+const workspaceNav = [
+  { label: "Articles", href: "/articles", icon: "stories" },
   { label: "Framing", href: "/framing", icon: "framing" },
   { label: "Ownership", href: "/ownership", icon: "ownership" },
   { label: "Claims", href: "/claims", icon: "claims" },
+  { label: "Sources", href: "/sources", icon: "sources" },
+  { label: "Operations", href: "/operations", icon: "settings" },
   { label: "Settings", href: "/settings", icon: "settings" },
 ] as const;
 
-const pageTitles: Record<string, string> = {
-  "/": "Today's overview",
-  "/articles": "Latest ingested articles",
-  "/stories": "Story coverage comparison",
-  "/operations": "Ingestion operations",
-  "/sources": "Source registry",
-  "/landscape": "Media Landscape",
-  "/coverage": "Coverage analysis",
-  "/framing": "Headline and framing matrix",
-  "/ownership": "Ownership and Conflict Watch",
-  "/claims": "Claim analysis",
-  "/settings": "Settings",
-};
+function isActive(pathname: string, href: string) {
+  return href === "/"
+    ? pathname === "/"
+    : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function NavLink({
+  href,
+  label,
+  icon,
+  pathname,
+}: {
+  href: string;
+  label: string;
+  icon: Parameters<typeof FluentIcon>[0]["name"];
+  pathname: string;
+}) {
+  const active = isActive(pathname, href);
+  return (
+    <li>
+      <Link
+        href={href}
+        className="nav-link"
+        aria-current={active ? "page" : undefined}
+      >
+        <FluentIcon className="nav-icon" name={icon} />
+        <span>{label}</span>
+      </Link>
+    </li>
+  );
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { resolvedTheme, setTheme } = usePreferences();
@@ -43,62 +65,141 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const nextTheme = isDarkDaisyTheme(resolvedTheme) ? "light" : "dark";
 
   return (
-    <div className="app-shell">
-      <aside className="sidebar" aria-label="Primary navigation">
-        <Link className="brand" href="/" aria-label="Iluminar dashboard">
-          <Image
-            className="brand-mark"
-            src="/iluminar-icon.png"
-            alt=""
-            width={36}
-            height={36}
-          />
-          <span>Iluminar</span>
-        </Link>
-        <nav aria-label="Primary navigation">
-          <ul className="menu menu-sm nav-list">
-            {navItems.map(({ label, href, icon }) => (
-              <li key={label}>
-                <Link
-                  href={href}
-                  className={`nav-link${pathname === href ? " menu-active" : ""}`}
-                  aria-current={pathname === href ? "page" : undefined}
-                >
-                  <FluentIcon className="nav-icon" name={icon} />
-                  <span>{label}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </aside>
-
-      <main className="main-area">
-        <header className="navbar topbar">
-          <div>
-            <p className="eyebrow">Philippine media intelligence</p>
-            <h1>
-              {pageTitles[pathname] ??
-                (pathname.startsWith("/sources/")
-                  ? "Source registry"
-                  : "Philippine media intelligence")}
-            </h1>
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-circle theme-toggle"
-            aria-label={`Switch to ${nextTheme} theme`}
-            title={`Switch to ${nextTheme} theme`}
-            onClick={() => setTheme(nextTheme)}
-          >
-            <FluentIcon
-              className="theme-toggle-icon"
-              name={resolvedTheme === "dark" ? "weather_sunny" : "weather_moon"}
+    <div className="site-frame">
+      <a className="skip-link" href="#main-content">
+        Skip to content
+      </a>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <Link className="site-brand" href="/" aria-label="Iluminar home">
+            <Image
+              className="brand-mark"
+              src="/iluminar-icon.png"
+              alt=""
+              width={36}
+              height={36}
             />
-          </button>
-        </header>
-        <div className="content">{children}</div>
+            <span className="brand-word">Iluminar</span>
+          </Link>
+
+          <nav className="primary-nav" aria-label="Primary navigation">
+            <ul>
+              {primaryNav.map((item) => (
+                <NavLink key={item.href} {...item} pathname={pathname} />
+              ))}
+            </ul>
+          </nav>
+
+          <div className="header-actions">
+            <Link
+              className="icon-button"
+              href="/search"
+              aria-label="Search news"
+              title="Search news"
+            >
+              <FluentIcon className="action-icon" name="claims" />
+            </Link>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={`Switch to ${nextTheme} theme`}
+              title={`Switch to ${nextTheme} theme`}
+              onClick={() => setTheme(nextTheme)}
+            >
+              <FluentIcon
+                className="action-icon"
+                name={
+                  resolvedTheme === "dark" ? "weather_sunny" : "weather_moon"
+                }
+              />
+            </button>
+
+            <details className="workspace-menu">
+              <summary>Workspace</summary>
+              <div className="menu-panel">
+                <p className="menu-panel-label">Editorial & operations</p>
+                <ul>
+                  {workspaceNav.map((item) => (
+                    <NavLink key={item.href} {...item} pathname={pathname} />
+                  ))}
+                </ul>
+              </div>
+            </details>
+
+            <details className="mobile-nav">
+              <summary
+                className="icon-button mobile-nav-toggle"
+                aria-label="Open navigation menu"
+              >
+                <span className="menu-bars" aria-hidden="true" />
+              </summary>
+              <div className="menu-panel mobile-menu-panel">
+                <p className="menu-panel-label">Read</p>
+                <ul>
+                  {primaryNav.map((item) => (
+                    <NavLink key={item.href} {...item} pathname={pathname} />
+                  ))}
+                  <NavLink
+                    href="/search"
+                    label="Search"
+                    icon="claims"
+                    pathname={pathname}
+                  />
+                </ul>
+                <p className="menu-panel-label">Workspace</p>
+                <ul>
+                  {workspaceNav.map((item) => (
+                    <NavLink key={item.href} {...item} pathname={pathname} />
+                  ))}
+                </ul>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+
+      <main id="main-content" className="site-main">
+        {children}
       </main>
+
+      <footer className="site-footer">
+        <div className="site-footer-inner">
+          <div className="site-footer-brand">
+            <p className="footer-wordmark">Iluminar</p>
+            <p>
+              Philippine news intelligence and media-framing. Separate
+              observations, never one bias score.
+            </p>
+            <p className="footer-fineprint">
+              Monitored sample only. Iluminar does not claim complete coverage
+              of Philippine media.
+            </p>
+          </div>
+          <nav className="footer-links" aria-label="Explore Iluminar">
+            <div>
+              <p className="menu-panel-label">Read</p>
+              <Link href="/stories">Stories</Link>
+              <Link href="/categories">Categories</Link>
+              <Link href="/search">Search</Link>
+              <Link href="/demo">Demo tour</Link>
+            </div>
+            <div>
+              <p className="menu-panel-label">Intelligence</p>
+              <Link href="/landscape">Media landscape</Link>
+              <Link href="/coverage">Coverage</Link>
+              <Link href="/framing">Framing</Link>
+              <Link href="/ownership">Ownership</Link>
+              <Link href="/claims">Claims</Link>
+            </div>
+            <div>
+              <p className="menu-panel-label">Work</p>
+              <Link href="/operations">Operations</Link>
+              <Link href="/sources">Sources</Link>
+              <Link href="/settings">Settings</Link>
+            </div>
+          </nav>
+        </div>
+      </footer>
     </div>
   );
 }
