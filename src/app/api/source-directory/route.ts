@@ -18,7 +18,12 @@ import {
   sourceDirectoryEntries,
   sourceEndpoints,
 } from "@/server/db/schema";
-import { handleApiError } from "@/server/api";
+import { handleApiError, requirePermission } from "@/server/api";
+import { redactReviewerIdentities } from "@/modules/auth/reviewer-visibility";
+import {
+  enforcePublicReadLimit,
+  PUBLIC_DIRECTORY_LIMIT_PER_MINUTE,
+} from "@/modules/auth/request-rate-limit";
 
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -60,7 +65,17 @@ const querySchema = z.object({
 });
 
 export async function GET(request: Request) {
+  // The directory is public; content.read only unlocks reviewer identifiers.
+  const viewer = await requirePermission(request, "content.read");
+  const canViewReviewerIdentities = viewer.ok;
   try {
+    const limited = await enforcePublicReadLimit(
+      db,
+      request,
+      "public-directory",
+      { limit: PUBLIC_DIRECTORY_LIMIT_PER_MINUTE },
+    );
+    if (limited) return limited;
     const url = new URL(request.url);
     const query = querySchema.parse({
       page: url.searchParams.get("page") ?? 1,
@@ -169,7 +184,19 @@ export async function GET(request: Request) {
 
     return Response.json({
       data: rows.map(({ entry, entity, endpoint }) => ({
-        ...entry,
+        // Explicit list projection: raw import cells and internal keys stay
+        // out of the public directory listing.
+        id: entry.id,
+        entityId: entry.entityId,
+        displayName: entry.displayName,
+        sourceType: entry.sourceType,
+        coverageFocus: entry.coverageFocus,
+        websiteUrl: entry.websiteUrl,
+        candidateFeedUrl: entry.candidateFeedUrl,
+        feedStatusClaim: entry.feedStatusClaim,
+        socialPresenceNotes: entry.socialPresenceNotes,
+        verificationNotes: entry.verificationNotes,
+        notes: entry.notes,
         entity: { id: entity.id, name: entity.canonicalName },
         endpoint: endpoint
           ? {
@@ -201,7 +228,16 @@ export async function GET(request: Request) {
                 : null;
             })()
           : null,
-        roles: rolesByEntity.get(entry.entityId) ?? [],
+        roles: (rolesByEntity.get(entry.entityId) ?? []).map((role) =>
+          redactReviewerIdentities(
+            {
+              id: role.id,
+              role: role.role,
+              reviewStatus: role.reviewStatus,
+            },
+            canViewReviewerIdentities,
+          ),
+        ),
       })),
       pagination: {
         page: query.page,
