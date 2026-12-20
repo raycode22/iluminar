@@ -37,3 +37,17 @@ Do not silently decide these questions. The PRD and `MEDIA-INTELLIGENCE-METHODOL
 - Backup frequency, retention, and restore objectives.
 - Observability thresholds, incident response, and alert ownership.
 - Budget limits and launch criteria.
+
+## Autonomous operating model
+
+- Model provider(s) and per-task model selection; budget ceilings.
+- Agent runtime and scheduling target (local Node.js first; Cloudflare Queues,
+  Workflows, or Cron later).
+- Task lease, retry, and reassessment policy; autonomy levels per agent.
+- Evidence Ledger schema, independence-group rules, retention, and correction model.
+- Decision-policy thresholds and calibration for each outcome state.
+- Integrity Agent review requirements and escalation triggers.
+- Owner dashboard scope, pause/resume controls, and cost alerts.
+- Prompt-injection evaluation set and enablement gates.
+- Which existing human-review tables become escalation records versus remain operational.
+- Legal review of autonomous publication boundaries and adverse-finding safeguards.
