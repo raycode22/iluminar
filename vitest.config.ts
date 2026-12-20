@@ -10,5 +10,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // Database integration runs share one PostgreSQL instance and global
+    // concurrency slots, so files must not race each other there.
+    fileParallelism: !process.env.TEST_DATABASE_URL,
   },
 });
