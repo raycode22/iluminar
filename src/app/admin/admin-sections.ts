@@ -72,6 +72,14 @@ export const adminSections: AdminSection[] = [
       "Framing, coverage, ownership, and claim assessments with method versions and review state.",
   },
   {
+    slug: "orientation",
+    label: "Orientation",
+    href: "/admin/orientation",
+    permission: "editorial.mutate",
+    description:
+      "Publisher orientation assessments, evidence, umbrella descriptions, and human review state.",
+  },
+  {
     slug: "users",
     label: "Users & roles",
     href: "/admin/users",
@@ -86,6 +94,14 @@ export const adminSections: AdminSection[] = [
     permission: "editorial.mutate",
     description:
       "Queued human reviews for sources, relationships, framing, relevance, and claims.",
+  },
+  {
+    slug: "evidence",
+    label: "Evidence & claims",
+    href: "/admin/evidence",
+    permission: "editorial.mutate",
+    description:
+      "Recorded evidence sources and extracted claims with review states. A claim is not a verified fact.",
   },
   {
     slug: "security",
