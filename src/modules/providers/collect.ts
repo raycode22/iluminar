@@ -29,10 +29,8 @@ import {
   redactedQuotaHeaders,
   type ProviderFetch,
 } from "@/modules/providers/provider-fetch";
-import {
-  providerAdapters,
-  providerCredential,
-} from "@/modules/providers/registry";
+import { providerAdapters } from "@/modules/providers/registry";
+import { getNewsProviderCredentialSecret } from "@/modules/providers/configuration";
 import type {
   ProviderArticle,
   ProviderKey,
@@ -184,7 +182,8 @@ export async function collectFromProvider(
 ): Promise<ProviderCollectionResult> {
   const adapter = providerAdapters[providerKey];
   const now = options.now ?? new Date();
-  const credential = options.credential ?? providerCredential(providerKey);
+  const credential =
+    options.credential ?? (await getNewsProviderCredentialSecret(providerKey));
   const [configuration] = await db
     .select()
     .from(ingestionProviders)
