@@ -1,35 +1,27 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import type { ReactNode } from "react";
 import { getRealStory } from "@/modules/articles/queries";
-import { PublisherMark } from "@/components/reader";
-import { StoryCorrectionControls } from "@/components/story-correction-controls";
 import {
-  formatManilaDate,
-  headlineSignals,
-  safeHttpUrl,
-  sharedHeadlineTerms,
-} from "@/lib/presentation";
+  HeadlineComparison,
+  HonestState,
+  PublisherMark,
+} from "@/components/reader";
+import { StoryCorrectionControls } from "@/components/story-correction-controls";
+import { formatManilaDate, safeHttpUrl } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
 
-function HonestState({
-  title,
-  children,
-}: {
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="honest-state">
-      <span className="honest-state-icon" aria-hidden="true" />
-      <div>
-        <strong>{title}</strong>
-        <p>{children}</p>
-      </div>
-    </div>
-  );
+function plainReviewStatus(value: string) {
+  const labels: Record<string, string> = {
+    draft: "Draft",
+    under_review: "Being examined",
+    reviewed: "Reviewed",
+    disputed: "Disputed",
+    corrected: "Corrected",
+    superseded: "Updated assessment",
+  };
+  return labels[value] ?? value.replaceAll("_", " ");
 }
 
 export default async function StoryComparisonPage({
@@ -59,18 +51,36 @@ export default async function StoryComparisonPage({
   }
   if (!result) notFound();
 
-  const publishers = new Set(result.items.map((item) => item.publisherId));
+  const publishers = new Set(result.items.map((item) => item.publisherName));
   const languages = new Set(
     result.items.flatMap((item) => (item.language ? [item.language] : [])),
   );
   const regions = new Set(
     result.items.flatMap((item) => item.geographicCoverage),
   );
-  const titles = result.items.map((item) => item.title);
-  const sharedTerms = sharedHeadlineTerms(titles);
   const observedDates = result.items
     .map((item) => item.publishedAt ?? item.collectedAt)
     .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+  const timeEntries = result.items.map((item) => {
+    const observed = item.publishedAt ?? item.collectedAt;
+    const time = new Date(observed).getTime();
+    return { item, observed, time: Number.isNaN(time) ? null : time };
+  });
+  const validTimes = timeEntries
+    .flatMap((entry) => (entry.time === null ? [] : [entry.time]))
+    .sort((a, b) => a - b);
+  const earliestTime = validTimes[0] ?? null;
+  const latestTime = validTimes[validTimes.length - 1] ?? null;
+  const observedSpan =
+    earliestTime !== null && latestTime !== null
+      ? latestTime - earliestTime
+      : 0;
+  const hasTimeSpan = validTimes.length > 1 && observedSpan > 0;
+  const orderedTimeEntries = [...timeEntries].sort(
+    (a, b) =>
+      (a.time ?? Number.POSITIVE_INFINITY) -
+      (b.time ?? Number.POSITIVE_INFINITY),
+  );
 
   return (
     <div className="article-shell">
@@ -104,11 +114,7 @@ export default async function StoryComparisonPage({
           </p>
         )}
         <div className="article-byline">
-          <span>
-            Review status: {result.story.reviewStatus.replaceAll("_", " ")}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>Method {result.story.methodVersion}</span>
+          <span>Review: {plainReviewStatus(result.story.reviewStatus)}</span>
           {observedDates.length > 0 ? (
             <>
               <span aria-hidden="true">·</span>
@@ -178,69 +184,13 @@ export default async function StoryComparisonPage({
         <div className="section-heading">
           <h2 id="headline-heading">Headline comparison</h2>
         </div>
-        <div className="reader-panel-body">
-          <p className="reader-panel-intro">
-            Automatic observations about the headlines themselves. Length,
-            punctuation, quotations, and numbers are counted, not interpreted.
-            They are not findings of bias or intent.
-          </p>
-          {sharedTerms.length > 0 ? (
-            <div>
-              <p className="eyebrow">
-                Distinctive terms shared across headlines
-              </p>
-              <div className="shared-terms">
-                {sharedTerms.map((term) => (
-                  <span className="shared-term" key={term}>
-                    {term}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <div className="headline-compare">
-            {result.items.map((item) => {
-              const signals = headlineSignals(item.title);
-              return (
-                <div className="headline-row" key={item.contentItemId}>
-                  <h4>{item.title}</h4>
-                  <p className="method-note">{item.publisherName}</p>
-                  <div className="signal-chips">
-                    <span className="signal-chip">
-                      {signals.wordCount} words
-                    </span>
-                    {signals.isQuestion ? (
-                      <span className="signal-chip">Question form</span>
-                    ) : null}
-                    {signals.isExclamation ? (
-                      <span className="signal-chip">Exclamation</span>
-                    ) : null}
-                    {signals.quotedPhrases.map((phrase) => (
-                      <span className="signal-chip" key={phrase}>
-                        Quote: {phrase}
-                      </span>
-                    ))}
-                    {signals.numbers.map((number) => (
-                      <span className="signal-chip" key={number}>
-                        Number: {number}
-                      </span>
-                    ))}
-                    <span className="signal-chip">
-                      Opens: {signals.firstWords}…
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {result.items.length < 2 ? (
-            <HonestState title="Comparison needs more than one publisher">
-              Only one article is grouped into this story in the monitored
-              sample. Emphasis and narrative differences are not inferred from a
-              single headline.
-            </HonestState>
-          ) : null}
-        </div>
+        <HeadlineComparison
+          headlines={result.items.map((item) => ({
+            key: item.contentItemId,
+            title: item.title,
+            publisherName: item.publisherName,
+          }))}
+        />
       </section>
 
       <div className="article-layout">
@@ -248,23 +198,69 @@ export default async function StoryComparisonPage({
           <div className="section-heading">
             <h2 id="timeline-heading">Publication timeline</h2>
           </div>
-          <ul className="timeline">
-            {result.items.map((item) => (
-              <li key={item.contentItemId}>
-                <time
-                  dateTime={new Date(
-                    item.publishedAt ?? item.collectedAt,
-                  ).toISOString()}
-                >
-                  {formatManilaDate(item.publishedAt ?? item.collectedAt)}
-                </time>
-                <div>
-                  <strong>{item.publisherName}</strong>
-                  <p className="method-note">{item.title}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <ol className="grid list-none gap-3 p-0">
+            {orderedTimeEntries.map(({ item, observed, time }, index) => {
+              const position =
+                hasTimeSpan && time !== null && earliestTime !== null
+                  ? ((time - earliestTime) / observedSpan) * 100
+                  : 50;
+              return (
+                <li key={item.contentItemId} className="grid gap-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                    <time
+                      className="text-xs opacity-70"
+                      dateTime={new Date(observed).toISOString()}
+                    >
+                      {formatManilaDate(observed)}
+                    </time>
+                    <span className="text-xs font-semibold">
+                      {item.publisherName}
+                    </span>
+                  </div>
+                  <div
+                    className="relative mx-2 h-2 rounded-full bg-base-300"
+                    aria-hidden="true"
+                  >
+                    <span
+                      className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary ring-2 ring-base-100"
+                      style={{ left: `${position}%` }}
+                    />
+                  </div>
+                  <p className="text-xs leading-snug opacity-70">
+                    {item.title}
+                  </p>
+                  <span className="sr-only">
+                    {hasTimeSpan
+                      ? `Position ${Math.round(
+                          position,
+                        )}% from the earliest to the latest observed time, article ${
+                          index + 1
+                        } of ${orderedTimeEntries.length}.`
+                      : `No comparable time span, article ${index + 1} of ${
+                          orderedTimeEntries.length
+                        }.`}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {orderedTimeEntries.length === 1 ? (
+            <p className="method-note">
+              One article record in this sample. The mark is centered because
+              there is no second observed time to compare.
+            </p>
+          ) : !hasTimeSpan ? (
+            <p className="method-note">
+              All {orderedTimeEntries.length} article records share the same
+              observed time. Marks are centered; no interval is inferred.
+            </p>
+          ) : (
+            <p className="method-note">
+              Marks are positioned between the earliest and latest observed
+              times in this sample. They are not event times or verified
+              publication order.
+            </p>
+          )}
         </section>
 
         <aside className="article-meta-panel" aria-label="Story summary">
@@ -288,7 +284,7 @@ export default async function StoryComparisonPage({
             </div>
             <div>
               <dt>Review status</dt>
-              <dd>{result.story.reviewStatus.replaceAll("_", " ")}</dd>
+              <dd>{plainReviewStatus(result.story.reviewStatus)}</dd>
             </div>
           </dl>
           <p className="method-note">
@@ -331,6 +327,9 @@ export default async function StoryComparisonPage({
             Manual include, exclude, merge, split, and retitle decisions are
             audited and require editorial permission. They do not delete the
             original matcher rationale.
+          </p>
+          <p className="method-note">
+            Matching method version: {result.story.methodVersion}
           </p>
           <StoryCorrectionControls
             storyId={result.story.id}
