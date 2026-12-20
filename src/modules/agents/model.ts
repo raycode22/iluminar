@@ -51,12 +51,16 @@ export type ModelProvider = {
  * so routing can reject an assignment instead of silently degrading.
  */
 export type ModelCapability =
-  "structured_output" | "system_instruction" | "streaming";
+  | "structured_output"
+  | "system_instruction"
+  | "streaming"
+  | "decision_questions";
 
 export type ModelCapabilities = {
   structuredOutput: boolean;
   systemInstruction: boolean;
   streaming: boolean;
+  decisionQuestions: boolean;
   maxContextTokens: number;
   maxOutputTokens: number;
   capabilities: ModelCapability[];
@@ -66,6 +70,7 @@ export function defineModelCapabilities(input: {
   structuredOutput: boolean;
   systemInstruction: boolean;
   streaming: boolean;
+  decisionQuestions: boolean;
   maxContextTokens: number;
   maxOutputTokens: number;
 }): ModelCapabilities {
@@ -73,6 +78,7 @@ export function defineModelCapabilities(input: {
   if (input.structuredOutput) capabilities.push("structured_output");
   if (input.systemInstruction) capabilities.push("system_instruction");
   if (input.streaming) capabilities.push("streaming");
+  if (input.decisionQuestions) capabilities.push("decision_questions");
   return { ...input, capabilities };
 }
 
@@ -93,6 +99,12 @@ export type TaskCategoryDefinition = {
   category: ModelTaskCategory;
   description: string;
   requiredCapabilities: ModelCapability[];
+  /**
+   * Alternative capability sets. Each inner list requires at least one of its
+   * capabilities, so a task can be served by different provider shapes
+   * without weakening the capabilities every provider must have.
+   */
+  requiredCapabilityGroups?: ModelCapability[][];
 };
 
 export const taskCategoryDefinitions: Record<
@@ -103,7 +115,10 @@ export const taskCategoryDefinitions: Record<
     category: "article_framing",
     description:
       "Assess one article's framing from stored headline and permitted excerpt.",
-    requiredCapabilities: ["structured_output", "system_instruction"],
+    requiredCapabilities: ["structured_output"],
+    // A framing adapter may either generate structured text from a system
+    // instruction or answer typed decision questions.
+    requiredCapabilityGroups: [["system_instruction", "decision_questions"]],
   },
   article_summary: {
     category: "article_summary",
@@ -137,9 +152,12 @@ export const taskCategoryDefinitions: Record<
   },
 };
 
+export type ModelProviderKind = "text_generation" | "decision";
+
 export type ModelProviderAdapterStatus = {
   providerKey: string;
   displayName: string;
+  providerKind: ModelProviderKind | null;
   implemented: boolean;
   /** Only an implemented adapter with a working credential may be available. */
   available: boolean;
@@ -155,7 +173,23 @@ export const googleAiStudioCapabilities = defineModelCapabilities({
   structuredOutput: true,
   systemInstruction: true,
   streaming: false,
+  decisionQuestions: false,
   maxContextTokens: 32_768,
+  maxOutputTokens: 2048,
+});
+
+/**
+ * SubQ Snap answers typed decision questions. It cannot generate free text,
+ * so it must never be selected for a text-generation task.
+ */
+export const subqSnapCapabilities = defineModelCapabilities({
+  structuredOutput: true,
+  systemInstruction: false,
+  streaming: false,
+  decisionQuestions: true,
+  // Documented Decisions API context window for subq-snap-1.3.
+  maxContextTokens: 393_216,
+  // Decision answers are small; this is an operational bound, not a vendor limit.
   maxOutputTokens: 2048,
 });
 
@@ -163,14 +197,25 @@ export const modelProviderRegistry = {
   google_ai_studio: {
     providerKey: "google_ai_studio",
     displayName: "Google AI Studio (Gemma)",
+    providerKind: "text_generation",
     implemented: true,
     available: true,
     capabilities: googleAiStudioCapabilities,
     reason: null,
   },
+  subq: {
+    providerKey: "subq",
+    displayName: "SubQ Snap",
+    providerKind: "decision",
+    implemented: true,
+    available: true,
+    capabilities: subqSnapCapabilities,
+    reason: null,
+  },
   openai: {
     providerKey: "openai",
     displayName: "OpenAI",
+    providerKind: null,
     implemented: false,
     available: false,
     capabilities: null,
@@ -179,6 +224,7 @@ export const modelProviderRegistry = {
   anthropic: {
     providerKey: "anthropic",
     displayName: "Anthropic",
+    providerKind: null,
     implemented: false,
     available: false,
     capabilities: null,
@@ -207,9 +253,20 @@ export function missingTaskCapabilities(
       "unknown_task_category",
     );
   }
-  return required.filter(
+  const missing = required.filter(
     (capability) => !capabilities.capabilities.includes(capability),
   );
+  const definition = taskCategoryDefinitions[taskCategory];
+  for (const group of definition.requiredCapabilityGroups ?? []) {
+    if (
+      !group.some((capability) =>
+        capabilities.capabilities.includes(capability),
+      )
+    ) {
+      missing.push(...group);
+    }
+  }
+  return missing;
 }
 
 export type ModelConfigurationErrorCode =
