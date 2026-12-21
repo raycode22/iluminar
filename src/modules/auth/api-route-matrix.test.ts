@@ -159,7 +159,9 @@ describe("API route security matrix", () => {
           const guardCall =
             expectation.guard === "administrator"
               ? "requireAdministratorApi(request)"
-              : `requirePermission(request, "${expectation.permission}")`;
+              : expectation.guard === "administrator-or-editor"
+                ? "requireAdministratorOrEditorApi(request)"
+                : `requirePermission(request, "${expectation.permission}")`;
           const permissionIndex = body.indexOf(guardCall);
           expect(permissionIndex, `${method} ${route.path}`).toBeGreaterThan(
             -1,
@@ -181,6 +183,10 @@ describe("API route security matrix", () => {
           );
           expect(body, `${method} ${route.path}`).toMatch(
             /const canViewReviewerIdentities =\s*viewer\.ok;/,
+          );
+        } else if (expectation.auth === "optional-session-public") {
+          expect(body, `${method} ${route.path}`).toMatch(
+            /getSession\(request\)/,
           );
         } else {
           expect(body, `${method} ${route.path}`).toMatch(
@@ -430,12 +436,230 @@ describe("API route security matrix", () => {
     expect(reviewPost).toContain("OrientationServiceError");
   });
 
+  it("keeps practice administration administrator/editor-only with session identity", () => {
+    const listFile = "src/app/api/admin/practice/route.ts";
+    const reviewFile =
+      "src/app/api/admin/practice/[assessmentId]/review/route.ts";
+    const listSource = routeSource(listFile);
+    const reviewSource = routeSource(reviewFile);
+
+    for (const [file, source] of [
+      [listFile, listSource],
+      [reviewFile, reviewSource],
+    ] as const) {
+      expect(source, file).toContain(
+        "requireAdministratorOrEditorApi(request)",
+      );
+      // Reviewer identity is never accepted from the client.
+      expect(source, file).not.toMatch(/body\.reviewer(UserId|Label)/);
+    }
+
+    const adapterSource = routeSource(
+      "src/modules/auth/practice-administration.ts",
+    );
+    // The adapter delegates to Core instead of owning practice queries.
+    expect(adapterSource).toContain('from "@/modules/practice/assessment"');
+    expect(adapterSource).toContain("recordCorePracticeAssessment(input)");
+    expect(adapterSource).toContain("reviewCorePracticeAssessment(input)");
+    expect(adapterSource).toContain("listCorePracticeAssessments(input)");
+    expect(adapterSource).not.toContain("@/server/db");
+    expect(adapterSource).not.toMatch(
+      /db\.(select|insert|update|delete|transaction)/,
+    );
+    // Client identity is not part of the accepted body.
+    expect(adapterSource).not.toMatch(/reviewer(UserId|Label): z\./);
+    expect(adapterSource).toContain("isEditorialPracticeRating(");
+    expect(adapterSource).toContain(
+      "dimension: z.enum(editorialPracticeDimensions)",
+    );
+
+    const listBodies = handlerBodies(listSource);
+    const get = listBodies.get("GET") ?? "";
+    const post = listBodies.get("POST") ?? "";
+    expect(listSource).toContain(".max(200)");
+    expect(get).toContain(
+      "Response.json({ data: await listPracticeAssessments(query) })",
+    );
+    expect(post).toContain(
+      "practiceAssessmentSchema.parse(await request.json())",
+    );
+    expect(post).toContain("reviewerUserId: authorization.user.id");
+    expect(post).toContain("reviewerLabel: authorization.user.displayName");
+    expect(post).toContain("mapPracticeError(error)");
+
+    const reviewPost = handlerBodies(reviewSource).get("POST") ?? "";
+    expect(reviewPost).toContain("paramsSchema.parse(await context.params)");
+    expect(reviewPost).toContain(
+      "practiceReviewSchema.parse(await request.json())",
+    );
+    expect(reviewPost).toContain("reviewerUserId: authorization.user.id");
+    expect(reviewPost).toContain(
+      "reviewerLabel: authorization.user.displayName",
+    );
+    expect(reviewPost).toContain("mapPracticeError(error)");
+  });
+
   it("never mutates a prior orientation assessment when reviewing", () => {
     const source = routeSource(
       "src/modules/auth/orientation-administration.ts",
     );
     expect(source).toContain("supersedesAssessmentId: assessment.id");
     expect(source).not.toMatch(/\.update\(orientationAssessments\)/);
+  });
+
+  it("keeps claim administration administrator/editor-only with session identity", () => {
+    const detailFile = "src/app/api/admin/claims/[claimId]/route.ts";
+    const assessmentFile =
+      "src/app/api/admin/claims/[claimId]/assessments/route.ts";
+    const reassessFile = "src/app/api/admin/claims/[claimId]/reassess/route.ts";
+    const evidenceFile = "src/app/api/admin/claims/[claimId]/evidence/route.ts";
+
+    for (const file of [
+      detailFile,
+      assessmentFile,
+      reassessFile,
+      evidenceFile,
+    ]) {
+      const source = routeSource(file);
+      expect(source, file).toContain(
+        "requireAdministratorOrEditorApi(request)",
+      );
+      expect(source, file).toContain(
+        "paramsSchema.parse(await context.params)",
+      );
+      // Provenance JSON and client-supplied identity never reach a response.
+      expect(source, file).not.toContain("provenance");
+      expect(source, file).not.toMatch(
+        /(reviewer|actor|initiatedBy)UserId: z\./,
+      );
+      expect(source, file).not.toMatch(
+        /body\.(reviewer|actor|initiatedBy)UserId/,
+      );
+    }
+
+    const helper = routeSource("src/server/api.ts");
+    expect(helper).toContain(
+      "export async function requireAdministratorOrEditorApi",
+    );
+    expect(helper).toContain("const { role } = authorization.user;");
+    expect(helper).toContain('role !== "administrator"');
+    expect(helper).toContain('role !== "editor"');
+
+    const detail = routeSource(detailFile);
+    expect(detail).toContain("summarizeClaimUncertainty({ claimId })");
+    expect(detail).toContain("listAssessmentsForClaim(claimId, 1)");
+    expect(detail).toContain(
+      "listClaimCorrections({ claimId, limit: query.limit })",
+    );
+
+    const assessment = routeSource(assessmentFile);
+    expect(assessment).toContain("recordClaimAssessment(");
+    expect(assessment).toContain("reviewerUserId: authorization.user.id");
+    expect(assessment).toContain(
+      "reviewerLabel: authorization.user.displayName",
+    );
+    expect(assessment).toContain("CLAIM_LIFECYCLE_CONFLICT");
+    expect(assessment).toContain("409");
+
+    const reassess = routeSource(reassessFile);
+    expect(reassess).toContain("proposeClaimReassessment(");
+    expect(reassess).toContain("actorUserId: authorization.user.id");
+    expect(reassess).toContain("actorLabel: authorization.user.displayName");
+    expect(reassess).not.toContain("recordClaimAssessment(");
+
+    const evidence = routeSource(evidenceFile);
+    expect(evidence).toContain("linkClaimEvidence(");
+    expect(evidence).toContain("initiatedByUserId: authorization.user.id");
+
+    const errors = routeSource("src/app/api/admin/claims/_errors.ts");
+    expect(errors).toContain("EVIDENCE_ALREADY_LINKED");
+    expect(errors).toContain("409");
+  });
+
+  it("keeps evidence research administration administrator-only with session identity", () => {
+    const listFile = "src/app/api/admin/research/route.ts";
+    const reviewFile = "src/app/api/admin/research/[findingId]/review/route.ts";
+    const escalateFile =
+      "src/app/api/admin/research/[findingId]/escalate/route.ts";
+    const proposeFile =
+      "src/app/api/admin/research/[findingId]/propose-orientation/route.ts";
+    const files = [listFile, reviewFile, escalateFile, proposeFile];
+
+    for (const file of files) {
+      const source = routeSource(file);
+      expect(source, file).toContain("requireAdministratorApi(request)");
+      expect(source, file).toContain("ResearchFindingError");
+      expect(source, file).toContain("mapResearchFindingError");
+      // Identity is never accepted from the client.
+      expect(source, file).not.toMatch(/body\.(researcher|reviewer)UserId/);
+      expect(source, file).not.toMatch(/(researcher|reviewer)UserId: z\./);
+      // Optional labels fall back to the session display name.
+      expect(source, file).toMatch(
+        /(researcher|reviewer)Label: body\.(researcher|reviewer)Label \?\? authorization\.user\.displayName/,
+      );
+      // Provenance rows are never returned by a route.
+      expect(source, file).not.toContain("provenance");
+    }
+
+    const listBodies = handlerBodies(routeSource(listFile));
+    const listGet = listBodies.get("GET") ?? "";
+    expect(listGet).toContain("listResearchFindings(query)");
+    const listPost = listBodies.get("POST") ?? "";
+    expect(listPost).toContain("researcherUserId: authorization.user.id");
+    expect(listPost).toContain(
+      "researcherLabel: body.researcherLabel ?? authorization.user.displayName",
+    );
+    expect(listPost).toContain("recordResearchFinding(");
+
+    const reviewPost = handlerBodies(routeSource(reviewFile)).get("POST") ?? "";
+    expect(reviewPost).toContain("reviewResearchFinding(");
+    expect(reviewPost).toContain("reviewerUserId: authorization.user.id");
+
+    const escalatePost =
+      handlerBodies(routeSource(escalateFile)).get("POST") ?? "";
+    expect(escalatePost).toContain("escalateResearchFinding(");
+    expect(escalatePost).toContain(
+      "reviewerLabel: body.reviewerLabel ?? authorization.user.displayName",
+    );
+
+    const proposePost =
+      handlerBodies(routeSource(proposeFile)).get("POST") ?? "";
+    expect(proposePost).toContain("proposePublisherOrientationFromFinding(");
+    expect(proposePost).toContain("reviewerUserId: authorization.user.id");
+    expect(proposePost).toContain('"INSUFFICIENT_EVIDENCE"');
+    expect(proposePost).toContain("409");
+    expect(proposePost).toContain("reason: result.reason");
+
+    const service = routeSource("src/modules/auth/research-administration.ts");
+    // Body contracts reuse the research module's own schemas.
+    expect(service).toContain("recordResearchFindingInputSchema");
+    expect(service).toContain("reviewResearchFindingInputSchema");
+    expect(service).toContain("escalateResearchFindingInputSchema");
+    expect(service).toContain("proposePublisherOrientationInputSchema");
+    // Client-supplied identity is omitted and unknown keys are rejected.
+    expect(service).toContain("researcherUserId: true");
+    expect(service).toContain("reviewerUserId: true");
+    expect(service).toMatch(/\.strict\(\)/);
+    expect(service).toContain("unknown_subject_entity: 404");
+    expect(service).toContain("insufficient_independent_corroboration: 409");
+    expect(service).toContain("future_publication_date: 400");
+  });
+
+  it("returns no secrets or raw provenance from research routes", () => {
+    const forbidden =
+      /\b(passwordHash|passwordSalt|tokenHash|claimTokenHash|ciphertext|nonce|authTag|provenance)\b/;
+    for (const file of [
+      "src/app/api/admin/research/route.ts",
+      "src/app/api/admin/research/[findingId]/review/route.ts",
+      "src/app/api/admin/research/[findingId]/escalate/route.ts",
+      "src/app/api/admin/research/[findingId]/propose-orientation/route.ts",
+    ]) {
+      const payloads = responsePayloads(routeSource(file));
+      expect(payloads.length, file).toBeGreaterThan(0);
+      for (const payload of payloads) {
+        expect(payload, file).not.toMatch(forbidden);
+      }
+    }
   });
 
   it("does not project credential columns in any route query", () => {
@@ -542,7 +766,8 @@ describe("API route security matrix", () => {
       for (const [method, expectation] of Object.entries(route.methods)) {
         const publiclyReachable =
           expectation.auth === "public" ||
-          expectation.auth === "optional-session";
+          expectation.auth === "optional-session" ||
+          expectation.auth === "optional-session-public";
         if (!publiclyReachable || method !== "GET") continue;
         const body = handlerBodies(routeSource(route.file)).get(method) ?? "";
         if (exempt.has(route.path)) {
@@ -762,14 +987,75 @@ describe("API route security matrix", () => {
   });
 
   it("keeps session cookies HttpOnly, SameSite=Strict, and Secure in production", () => {
+    const cookieSource = routeSource("src/modules/auth/session.ts");
+    expect(cookieSource).toContain("HttpOnly");
+    expect(cookieSource).toContain("SameSite=Strict");
+    expect(cookieSource).toContain('"; Secure"');
+    expect(cookieSource).toContain('process.env.NODE_ENV === "production"');
+    // Both routes must use the single cookie serializer, never build one.
     for (const file of [
       "src/app/api/auth/login/route.ts",
       "src/app/api/auth/logout/route.ts",
     ]) {
       const source = routeSource(file);
-      expect(source, file).toContain("HttpOnly");
-      expect(source, file).toContain("SameSite=Strict");
-      expect(source, file).toContain('"; Secure"');
+      expect(source, file).toContain("sessionCookie(");
+      expect(source, file).not.toContain("HttpOnly");
+    }
+  });
+
+  it("keeps registration and account routes credential-free and role-safe", () => {
+    const register = routeSource("src/app/api/auth/register/route.ts");
+    expect(register).toContain('getConfigurationValue("registration.policy")');
+    expect(register).toContain("REGISTRATION_INVITE_ONLY");
+    expect(register).toContain("REGISTRATION_CLOSED");
+    expect(register).toContain("readLoginThrottle(");
+    expect(register).toContain("recordLoginAttempt(");
+    expect(register).toContain("hashPassword(body.password)");
+    expect(register).toContain("role: READER_ROLE");
+    expect(register).toContain("data: { accepted: true }");
+    // No response payload may echo a credential field.
+    for (const payload of responsePayloads(register)) {
+      expect(payload).not.toMatch(/password/i);
+    }
+    // The client body schema is strict, so a submitted role is rejected.
+    expect(register).toContain("registerAccountSchema.parse");
+
+    const profile = routeSource("src/app/api/account/profile/route.ts");
+    expect(profile).toContain("updateAccountProfileSchema.parse");
+    expect(profile).toContain("previousDisplayName");
+    expect(profile).toContain("nextDisplayName");
+
+    const password = routeSource("src/app/api/account/password/route.ts");
+    expect(password).toContain("checkCurrentPassword(");
+    expect(routeSource("src/modules/auth/account-credentials.ts")).toContain(
+      "verifyPassword(",
+    );
+    expect(password).toContain("revokeOtherUserSessions(request");
+    expect(password).toContain('"account.password_changed"');
+    expect(password).toContain("metadata: { revokedSessions: revoked }");
+    expect(password).not.toMatch(/metadata:[\s\S]*?password/i);
+
+    const feedback = routeSource("src/app/api/account/feedback/route.ts");
+    expect(feedback).toContain("FEEDBACK_STORAGE_UNAVAILABLE");
+    expect(feedback).toContain("insert(disputes)");
+  });
+
+  it("scopes every personal-library route to the session user", () => {
+    for (const file of [
+      "src/app/api/account/library/route.ts",
+      "src/app/api/account/library/articles/[contentItemId]/route.ts",
+      "src/app/api/account/library/stories/[storyClusterId]/route.ts",
+      "src/app/api/account/library/categories/route.ts",
+      "src/app/api/account/library/publishers/route.ts",
+    ]) {
+      const source = routeSource(file);
+      expect(source, file).toMatch(/getSession\(request\)/);
+      expect(source, file).toContain("user.id");
+      expect(source, file).toContain("apiError(401");
+      // Identity comes from the session, never from the client payload.
+      expect(source, file).not.toMatch(
+        /body\.userId|searchParams\.get\(["']userId|userId:\s*z\./,
+      );
     }
   });
 });

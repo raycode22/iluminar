@@ -5,7 +5,7 @@ import {
   requirePermission,
   validateMutationOrigin,
 } from "@/server/api";
-import { hashRequestContext } from "@/modules/auth/session";
+import { clientAddressHash } from "@/modules/auth/session";
 import {
   importSourceDirectory,
   sourceDirectoryFilename,
@@ -27,8 +27,7 @@ export async function POST(request: Request) {
     const csv = await readFile(sourcePath, "utf8");
     const result = await importSourceDirectory(csv, {
       userId: authorization.user.id,
-      ipHash:
-        hashRequestContext(request.headers.get("x-forwarded-for")) ?? null,
+      ipHash: clientAddressHash(request) ?? null,
     });
     return Response.json({ data: result });
   } catch (error) {

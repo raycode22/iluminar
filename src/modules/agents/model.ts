@@ -133,7 +133,10 @@ export const taskCategoryDefinitions: Record<
   claim_extraction: {
     category: "claim_extraction",
     description: "Extract checkable claims from stored article material.",
-    requiredCapabilities: ["structured_output", "system_instruction"],
+    requiredCapabilities: ["structured_output"],
+    // Claim extraction can either generate structured text from a system
+    // instruction or answer typed decision questions.
+    requiredCapabilityGroups: [["system_instruction", "decision_questions"]],
   },
   evidence_evaluation: {
     category: "evidence_evaluation",

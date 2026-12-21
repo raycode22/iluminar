@@ -6,7 +6,7 @@ import {
 import {
   getSession,
   revokeSession,
-  SESSION_COOKIE,
+  sessionCookie,
 } from "@/modules/auth/session";
 
 export async function POST(request: Request) {
@@ -26,10 +26,7 @@ export async function POST(request: Request) {
       );
     }
     const response = Response.json({ data: { loggedOut: true } });
-    response.headers.set(
-      "set-cookie",
-      `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
-    );
+    response.headers.set("set-cookie", sessionCookie("", 0));
     return response;
   } catch (error) {
     return handleApiError(error);

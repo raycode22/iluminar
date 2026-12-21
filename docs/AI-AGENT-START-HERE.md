@@ -1,4 +1,4 @@
-# Copilot First Session
+# AI AGENT First Session
 
 You are assisting with Iluminar. Do not begin implementation immediately.
 

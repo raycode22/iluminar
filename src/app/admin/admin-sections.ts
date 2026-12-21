@@ -48,6 +48,14 @@ export const adminSections: AdminSection[] = [
       "Publisher and endpoint registry, collection policy, verification, and activation state.",
   },
   {
+    slug: "aggregator",
+    label: "Aggregator catalog",
+    href: "/admin/aggregator",
+    permission: "Administrator session",
+    description:
+      "Aggregator-ready source catalog: tiering, ingestion routing, native and Google News bridge availability, feed status, and security flags. Availability is not collection permission.",
+  },
+  {
     slug: "ingestion",
     label: "Ingestion",
     href: "/admin/ingestion",
@@ -72,12 +80,36 @@ export const adminSections: AdminSection[] = [
       "Framing, coverage, ownership, and claim assessments with method versions and review state.",
   },
   {
+    slug: "methodologies",
+    label: "Methodologies",
+    href: "/admin/methodologies",
+    permission: "Administrator session",
+    description:
+      "Registered methodology versions, effective dates, publication state, and stored assessment counts. Append-only; historical assessments keep their original version.",
+  },
+  {
     slug: "orientation",
     label: "Orientation",
     href: "/admin/orientation",
     permission: "editorial.mutate",
     description:
       "Publisher orientation assessments, evidence, umbrella descriptions, and human review state.",
+  },
+  {
+    slug: "practice",
+    label: "Editorial practice",
+    href: "/admin/practice",
+    permission: "editorial.mutate",
+    description:
+      "Separate editorial-practice assessments for verification and transparency, reporting-versus-opinion separation, and advocacy or partisanship. Descriptive and time-bound; never one credibility score.",
+  },
+  {
+    slug: "research",
+    label: "Research",
+    href: "/admin/research",
+    permission: "editorial.mutate",
+    description:
+      "Evidence-backed research findings about ownership, affiliation, funding, syndication, conflict disclosure, and identity. A finding is a proposal, never an automatic relationship.",
   },
   {
     slug: "users",
@@ -96,12 +128,28 @@ export const adminSections: AdminSection[] = [
       "Queued human reviews for sources, relationships, framing, relevance, and claims.",
   },
   {
+    slug: "framing-review",
+    label: "Framing review",
+    href: "/admin/framing-review",
+    permission: "editorial.mutate",
+    description:
+      "Machine-generated article framing drafts, their append-only human reviews, and accept, dispute, or correct decisions with evidence references.",
+  },
+  {
     slug: "evidence",
     label: "Evidence & claims",
     href: "/admin/evidence",
     permission: "editorial.mutate",
     description:
       "Recorded evidence sources and extracted claims with review states. A claim is not a verified fact.",
+  },
+  {
+    slug: "claims",
+    label: "Claims",
+    href: "/admin/claims",
+    permission: "editorial.mutate",
+    description:
+      "Candidate factual statements from source articles, their evidence links, and review state. A claim is not a verified fact.",
   },
   {
     slug: "security",

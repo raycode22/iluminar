@@ -169,6 +169,20 @@
       "when": 1797770964499,
       "tag": "0023_large_ghost_rider",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797821160218,
+      "tag": "0024_pink_surge",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797832033612,
+      "tag": "0025_great_union_jack",
+      "breakpoints": true
     }
   ]
 }

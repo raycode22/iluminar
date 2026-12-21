@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRef } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,6 +9,10 @@ import {
   usePreferences,
 } from "@/components/preferences-provider";
 import { FluentIcon } from "@/components/fluent-icon";
+import {
+  AccountControl,
+  useAccountSession,
+} from "@/components/account-control";
 
 const primaryNav = [
   { label: "News", href: "/", icon: "home" },
@@ -73,11 +77,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const nextThemeLabel = isDarkDaisyTheme(resolvedTheme)
     ? "Iluminar Light"
     : "Iluminar Dark";
+  const account = useAccountSession();
   const mobileMenu = useRef<HTMLDetailsElement>(null);
   const workspaceMenu = useRef<HTMLDetailsElement>(null);
   const closeMenus = () => {
     mobileMenu.current?.removeAttribute("open");
     workspaceMenu.current?.removeAttribute("open");
+  };
+  // Every disclosure menu closes on Escape and returns focus to its summary.
+  const onMenuKeyDown = (event: KeyboardEvent<HTMLDetailsElement>) => {
+    if (event.key !== "Escape") return;
+    const menu = event.currentTarget;
+    if (!menu.open) return;
+    event.preventDefault();
+    menu.removeAttribute("open");
+    menu.querySelector("summary")?.focus();
   };
 
   return (
@@ -132,7 +146,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
             </button>
 
-            <details className="workspace-menu" ref={workspaceMenu}>
+            <details
+              className="workspace-menu"
+              ref={workspaceMenu}
+              onKeyDown={onMenuKeyDown}
+            >
               <summary>Workspace</summary>
               <div className="menu-panel">
                 <p className="menu-panel-label">Editorial & operations</p>
@@ -149,7 +167,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </div>
             </details>
 
-            <details className="mobile-nav" ref={mobileMenu}>
+            <AccountControl session={account} variant="header" />
+
+            <details
+              className="mobile-nav"
+              ref={mobileMenu}
+              onKeyDown={onMenuKeyDown}
+            >
               <summary
                 className="icon-button mobile-nav-toggle"
                 aria-label="Open navigation menu"
@@ -186,6 +210,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     />
                   ))}
                 </ul>
+                <AccountControl
+                  session={account}
+                  variant="mobile"
+                  onNavigate={closeMenus}
+                />
               </div>
             </details>
           </div>
@@ -229,6 +258,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
             <div>
               <p className="menu-panel-label">Work</p>
+              {account.state.status === "authenticated" ? (
+                <Link href="/account">Account</Link>
+              ) : null}
               <Link href="/operations">Operations</Link>
               <Link href="/sources">Sources</Link>
               <Link href="/settings">Settings</Link>

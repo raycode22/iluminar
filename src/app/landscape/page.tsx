@@ -1,5 +1,6 @@
 import { PageIntro, AnalysisPanel } from "@/components/analysis-components";
 import { SourceIntelligence } from "@/components/source-intelligence";
+import { DistributionChart, StackedShareBar } from "@/components/reader-charts";
 import { getSourceIntelligence } from "@/modules/sources/intelligence";
 
 export const dynamic = "force-dynamic";
@@ -32,7 +33,10 @@ export default async function LandscapePage() {
       "Publishers with verified identity",
       summary.publishersWithVerifiedIdentity,
     ],
-    ["Publishers with active ingestion", summary.publishersWithActiveIngestion],
+    [
+      "Publishers with active collection",
+      summary.publishersWithActiveIngestion,
+    ],
     [
       "Publishers with collected articles",
       summary.publishersWithCollectedArticles,
@@ -103,11 +107,11 @@ export default async function LandscapePage() {
       </AnalysisPanel>
       <AnalysisPanel
         title="Regional and language representation"
-        description={`Counts are source endpoints in this registered and collected view (denominator: ${sourceDenominator}). A source may name more than one geographic focus, so geographic counts can exceed the denominator.`}
+        description={`Counts are registered sources in this collected view (total: ${sourceDenominator}). A source may name more than one geographic focus, so geographic counts can exceed the number of sources.`}
       >
         <dl className="coverage-count-list">
           <div>
-            <dt>Source endpoints in this view</dt>
+            <dt>Registered sources in this view</dt>
             <dd>{sourceDenominator}</dd>
           </div>
           <div>
@@ -124,57 +128,38 @@ export default async function LandscapePage() {
           </div>
         </dl>
         {sourceDenominator === 0 ? (
-          <p role="status">No source endpoints are registered in this view.</p>
+          <p role="status">No registered sources are in this view.</p>
         ) : (
           <>
             <h3 className="reader-panel-subheading">
               Geographic focus (sources naming each)
             </h3>
-            <ul className="publisher-list">
-              {geographicEntries.map(([label, count]) => (
-                <li key={label}>
-                  <div className="publisher-list-row">
-                    <span className="publisher-list-name">{label}</span>
-                    <strong>
-                      {count} of {sourceDenominator} sources
-                    </strong>
-                  </div>
-                  <span className="publisher-bar" aria-hidden="true">
-                    <i
-                      style={{
-                        width: `${Math.max(
-                          (count / sourceDenominator) * 100,
-                          2,
-                        )}%`,
-                      }}
-                    />
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <h3 className="reader-panel-subheading">Language (sources)</h3>
-            <ul className="publisher-list">
-              {languageEntries.map(([label, count]) => (
-                <li key={label}>
-                  <div className="publisher-list-row">
-                    <span className="publisher-list-name">{label}</span>
-                    <strong>
-                      {count} of {sourceDenominator} sources
-                    </strong>
-                  </div>
-                  <span className="publisher-bar" aria-hidden="true">
-                    <i
-                      style={{
-                        width: `${Math.max(
-                          (count / sourceDenominator) * 100,
-                          2,
-                        )}%`,
-                      }}
-                    />
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <DistributionChart
+              caption={`${geographicEntries.length} recorded focus${
+                geographicEntries.length === 1 ? "" : "es"
+              } · total ${sourceDenominator} registered sources. A source may name more than one focus.`}
+              rows={geographicEntries.map(([label, count]) => ({
+                key: label,
+                label,
+                value: count,
+                shareLabel: `${Math.round(
+                  (count / sourceDenominator) * 100,
+                )}% of ${sourceDenominator} registered sources`,
+              }))}
+            />
+            <h3 className="reader-panel-subheading">
+              Language distribution (sources)
+            </h3>
+            <StackedShareBar
+              caption={`Recorded language of ${sourceDenominator} registered sources. Missing metadata is shown as “Not supplied”, never inferred.`}
+              total={sourceDenominator}
+              segments={languageEntries.map(([label, count]) => ({
+                key: label,
+                label,
+                value: count,
+              }))}
+              emptyLabel="No registered sources are in this view."
+            />
           </>
         )}
         <p className="method-note">
@@ -183,7 +168,7 @@ export default async function LandscapePage() {
         </p>
       </AnalysisPanel>
       <AnalysisPanel
-        title="Source ingestion health"
+        title="Source collection health"
         description="Health, verification, authorization, metadata completeness, attribution, duplicates, and relevance by source."
       >
         <SourceIntelligence

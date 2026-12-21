@@ -172,6 +172,71 @@ describe("external news provider adapters", () => {
     );
   });
 
+  it("maps provider error envelopes to typed failures instead of empty success pages", () => {
+    const errorCode = (operation: () => unknown): string | undefined => {
+      try {
+        operation();
+        return undefined;
+      } catch (error) {
+        return (error as { code?: string }).code;
+      }
+    };
+    expect(
+      errorCode(() =>
+        newsApiOrgAdapter.parseResponse(
+          {
+            status: "error",
+            code: "rateLimited",
+            message: "Too many requests",
+          },
+          query,
+        ),
+      ),
+    ).toBe("RATE_LIMITED");
+    expect(
+      errorCode(() =>
+        newsApiOrgAdapter.parseResponse(
+          {
+            status: "error",
+            code: "apiKeyInvalid",
+            message: "Your API key is invalid",
+          },
+          query,
+        ),
+      ),
+    ).toBe("AUTHENTICATION_FAILED");
+    expect(
+      errorCode(() =>
+        newsDataIoAdapter.parseResponse(
+          {
+            status: "error",
+            results: { message: "Invalid parameter", code: "InvalidParameter" },
+          },
+          query,
+        ),
+      ),
+    ).toBe("INVALID_PROVIDER_RESPONSE");
+    expect(
+      errorCode(() =>
+        freeNewsApiIoAdapter.parseResponse(
+          {
+            status: "error",
+            message: "quota exceeded",
+          },
+          query,
+        ),
+      ),
+    ).toBe("RATE_LIMITED");
+  });
+
+  it("clamps the FreeNewsAPI.io page size to the adapter maximum", () => {
+    const request = freeNewsApiIoAdapter.buildRequest(
+      { ...query, pageSize: 500 },
+      { apiKey: "free-key" },
+    );
+    expect(request.url.searchParams.get("limit")).toBe("100");
+  });
+
   it("reads quota values from response headers", () => {
     const headers = new Headers({
       "x-ratelimit-limit": "100",
@@ -189,5 +254,11 @@ describe("external news provider adapters", () => {
         new Headers({ "x-credits-remaining": "7" }),
       ).remaining,
     ).toBe(7);
+    const retryAt = new Date(Date.now() + 60_000).toUTCString();
+    expect(
+      newsApiOrgAdapter.parseQuotaHeaders(
+        new Headers({ "retry-after": retryAt }),
+      ).retryAfterSeconds,
+    ).toBeGreaterThan(0);
   });
 });

@@ -5,6 +5,7 @@ import type {
 } from "@/modules/providers/types";
 import {
   arrayFrom,
+  assertProviderPayloadSuccess,
   normalizeProviderArticle,
 } from "@/modules/providers/normalize";
 import { parseGenericQuota } from "@/modules/providers/quota";
@@ -34,6 +35,7 @@ export const newsDataIoAdapter: ProviderAdapter = {
     return { url, headers: { "X-ACCESS-KEY": credentials.apiKey } };
   },
   parseResponse(payload: unknown): ProviderPage {
+    assertProviderPayloadSuccess("newsdata_io", payload);
     const root =
       payload && typeof payload === "object"
         ? (payload as Record<string, unknown>)

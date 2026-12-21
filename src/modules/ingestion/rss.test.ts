@@ -103,4 +103,42 @@ describe("parseRssOrAtom", () => {
       error: "XML root is not an RSS or Atom feed",
     });
   });
+
+  it("reports malformed XML as invalid instead of throwing", () => {
+    expect(inspectRssOrAtom("<rss><channel><item></channel>")).toEqual({
+      valid: false,
+      error: "Response is not well-formed XML",
+    });
+    expect(parseRssOrAtomWithDiagnostics("<rss><channel>").items).toEqual([]);
+  });
+
+  it("keeps entries with unparseable dates but drops the bad date", () => {
+    const result = parseRssOrAtomWithDiagnostics(
+      "<rss><channel><item><title>Bad date</title><link>https://example.com/bad-date</link><pubDate>not a date</pubDate></item></channel></rss>",
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].publishedAt).toBeUndefined();
+    expect(result.rejected).toEqual([]);
+  });
+
+  it("handles an XML encoding declaration and character entities", () => {
+    const result = parseRssOrAtomWithDiagnostics(
+      `<?xml version="1.0" encoding="UTF-8"?><rss><channel><item><title>Café &amp; news</title><link>https://example.com/encoded</link></item></channel></rss>`,
+    );
+    expect(result.items[0]).toMatchObject({
+      title: "Café & news",
+      link: "https://example.com/encoded",
+    });
+  });
+
+  it("rejects Atom entries without a usable alternate link", () => {
+    const result = parseRssOrAtomWithDiagnostics(
+      '<feed><entry><title>No link</title><id>atom-missing</id></entry><entry><title>Good</title><id>atom-good</id><link rel="alternate" href="https://example.com/atom-good"/></entry></feed>',
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].link).toBe("https://example.com/atom-good");
+    expect(result.rejected).toEqual([
+      { title: "No link", reason: "Feed entry has no link or identifier" },
+    ]);
+  });
 });

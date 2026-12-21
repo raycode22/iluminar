@@ -871,6 +871,10 @@ textarea {
   color: var(--danger);
 }
 
+.registry-message-success {
+  color: var(--success);
+}
+
 .source-directory-detail {
   display: grid;
   gap: 1.25rem;
@@ -1837,6 +1841,164 @@ textarea {
   width: min(21rem, calc(100vw - 2rem));
   max-height: calc(100vh - 6rem);
   overflow: auto;
+}
+
+.account-control {
+  position: relative;
+}
+
+.account-sign-in,
+.account-pending,
+.account-unavailable,
+.account-trigger {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.account-sign-in:hover,
+.account-trigger:hover,
+.account-menu[open] > .account-trigger {
+  background: var(--raised);
+}
+
+.account-pending,
+.account-unavailable {
+  border-style: dashed;
+  color: var(--muted);
+  cursor: default;
+}
+
+.account-pending-mark {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--muted);
+  animation: account-pending 1.4s ease-in-out infinite;
+}
+
+@keyframes account-pending {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .account-pending-mark {
+    animation: none;
+  }
+}
+
+.account-trigger {
+  list-style: none;
+  cursor: pointer;
+}
+
+.account-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.account-avatar {
+  width: 1.4rem;
+  height: 1.4rem;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-content);
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.account-name {
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.account-panel {
+  width: 15rem;
+}
+
+.account-identity {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0.15rem 0.55rem 0.45rem;
+}
+
+.account-identity span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: capitalize;
+}
+
+.account-sign-out {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-sign-out:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.account-error {
+  margin: 0.35rem 0.55rem 0;
+  color: var(--danger);
+  font-size: 0.75rem;
+}
+
+.account-mobile {
+  display: grid;
+  gap: 0.15rem;
+  margin-top: 0.35rem;
+}
+
+.account-mobile ul {
+  display: grid;
+  gap: 0.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.account-mobile-identity {
+  display: grid;
+  gap: 0.05rem;
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+}
+
+.account-mobile-identity span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-transform: capitalize;
+}
+
+.account-mobile-status {
+  margin: 0;
+  padding: 0.4rem 0.55rem;
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 .reader-page,
@@ -2991,7 +3153,8 @@ textarea {
 
 @media (max-width: 1180px) {
   .primary-nav,
-  .workspace-menu {
+  .workspace-menu,
+  .account-control {
     display: none;
   }
 
@@ -3263,4 +3426,402 @@ textarea {
     var(--primary),
     color-mix(in srgb, var(--primary) 45%, var(--accent))
   );
+}
+
+/* Reader data visuals: every bar and line is drawn from rendered query data. */
+.meter-bar {
+  display: block;
+  width: 100%;
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.meter-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--primary),
+    color-mix(in srgb, var(--primary) 45%, var(--accent))
+  );
+}
+
+.distribution-chart {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.distribution-chart figcaption,
+.stacked-share figcaption {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.distribution-chart ul {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.distribution-chart li {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.distribution-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.distribution-label {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.83rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.distribution-value {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.distribution-share,
+.distribution-detail,
+.activity-span-note {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.4;
+}
+
+.sparkline {
+  display: block;
+  width: 100%;
+  max-width: 14rem;
+  height: 1.6rem;
+  color: var(--primary);
+}
+
+.sparkline polyline {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.stacked-share {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.stacked-share-track {
+  display: flex;
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.stacked-share-segment {
+  display: block;
+  height: 100%;
+}
+
+.stacked-share-legend {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stacked-share-legend li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+}
+
+.stacked-share-legend li > span:nth-child(2) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stacked-share-legend strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.stacked-share-legend li > span:last-child {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stacked-share-swatch {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 0.15rem;
+}
+
+.activity-span,
+.observed-position {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.activity-span-track,
+.observed-position-track {
+  position: relative;
+  display: block;
+  height: 0.35rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+.activity-span-track i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 45%, var(--primary))
+  );
+}
+
+.observed-position-track i {
+  position: absolute;
+  top: 50%;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 0 0 2px var(--surface);
+  transform: translate(-50%, -50%);
+}
+
+.activity-span-note {
+  margin: 0;
+}
+
+.chart-empty {
+  margin: 0;
+  padding: 0.5rem 0.65rem;
+  border: 1px dashed var(--ui-border);
+  border-radius: 0.55rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+:root[data-density="compact"] .meter-bar,
+:root[data-density="compact"] .activity-span-track,
+:root[data-density="compact"] .observed-position-track {
+  height: 0.28rem;
+}
+
+:root[data-density="spacious"] .distribution-chart ul {
+  gap: 0.85rem;
+}
+
+/* Reading library (account) and compact save control (reader pages). */
+.library-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--grid-gap);
+  margin: 0;
+}
+
+.library-summary div {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
+  background: var(--raised);
+}
+
+.library-summary dt {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+
+.library-summary dd {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-size: 1.35rem;
+  font-weight: 700;
+}
+
+.library-section {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--ui-border);
+}
+
+.library-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.library-section-heading h3 {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-size: 1.05rem;
+}
+
+.library-list {
+  display: grid;
+  gap: 0;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--ui-border);
+  border-radius: 0.75rem;
+}
+
+.library-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: var(--row-padding);
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.library-list li:last-child {
+  border-bottom: 0;
+}
+
+.library-entry-main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.library-entry-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.library-remove {
+  flex: none;
+  min-height: 32px;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.library-remove:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.library-remove:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.library-follow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.library-follow label {
+  flex: 1 1 12rem;
+}
+
+.library-save-control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.library-save {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--ui-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.library-save:hover:not(:disabled) {
+  background: var(--raised);
+}
+
+.library-save:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.library-save-active {
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-content);
+}
+
+.library-save-active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 86%, var(--text));
+}
+
+.library-save-notice {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.library-save-error {
+  color: var(--danger);
+}
+
+@media (max-width: 480px) {
+  .library-list li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .library-remove {
+    justify-self: start;
+  }
 }

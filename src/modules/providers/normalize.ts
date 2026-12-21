@@ -121,3 +121,50 @@ export function arrayFrom(payload: unknown, keys: string[]): unknown[] {
   }
   return [];
 }
+
+/**
+ * Provider error envelopes are not empty successful pages. Mapping them to a
+ * typed error lets collection rotate on quota/outage failures and stop on
+ * authentication or configuration failures instead of resetting the circuit.
+ */
+export function assertProviderPayloadSuccess(
+  providerKey: ProviderKey,
+  payload: unknown,
+): void {
+  const root = record(payload);
+  const status = field(root.status)?.toLowerCase();
+  const errorContainer = record(root.error);
+  const resultsContainer = record(root.results);
+  const code =
+    field(errorContainer.code) ??
+    field(root.code) ??
+    field(resultsContainer.code);
+  const message =
+    field(errorContainer.message) ??
+    field(root.message) ??
+    field(resultsContainer.message);
+  const articleCount = ["articles", "results", "data"].reduce<number>(
+    (total, key) => {
+      const value = root[key];
+      return total + (Array.isArray(value) ? value.length : 0);
+    },
+    0,
+  );
+  if (articleCount > 0) return;
+  const looksLikeError = status === "error" || code !== undefined;
+  if (!looksLikeError) return;
+  const combined = `${code ?? ""} ${message ?? ""}`.toLowerCase();
+  const errorCode = /rate|limit|quota|too many/.test(combined)
+    ? "RATE_LIMITED"
+    : /key|auth|token|credential|forbidden|permission/.test(combined)
+      ? "AUTHENTICATION_FAILED"
+      : "INVALID_PROVIDER_RESPONSE";
+  throw Object.assign(
+    new Error(
+      `${providerKey} provider error${code ? ` ${code}` : ""}${
+        message ? `: ${message.slice(0, 300)}` : ""
+      }`,
+    ),
+    { code: errorCode },
+  );
+}

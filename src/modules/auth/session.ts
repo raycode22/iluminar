@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { eq, gt, and, isNull } from "drizzle-orm";
+import { eq, gt, and, isNull, ne } from "drizzle-orm";
 import { db } from "@/server/db";
 import { sessions, users } from "@/server/db/schema";
 import type { IluminarRole } from "@/modules/auth/roles";
@@ -16,8 +16,42 @@ export function hashRequestContext(value: string | null): string | undefined {
   return createHash("sha256").update(value).digest("hex");
 }
 
+/**
+ * Best-effort client address. The right-most `X-Forwarded-For` entry is the
+ * address appended by the nearest proxy; earlier entries are client-supplied
+ * and would let a caller rotate its throttle bucket by changing a prefix.
+ * Without a trusted proxy the whole header is still caller-controlled, so the
+ * value is only used for throttling and hashed audit context - never for
+ * authorization.
+ */
+export function requestClientAddress(request: Request): string | null {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const entries = forwarded
+      .split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
+    const nearest = entries.at(-1);
+    if (nearest) return nearest;
+  }
+  return request.headers.get("x-real-ip")?.trim() || null;
+}
+
+export function clientAddressHash(request: Request): string | undefined {
+  return hashRequestContext(requestClientAddress(request));
+}
+
 export function createSessionToken(): string {
   return randomBytes(32).toString("base64url");
+}
+
+/**
+ * Single source of session-cookie attributes so login and logout cannot drift.
+ * `Secure` is only valid when the app is actually served over HTTPS.
+ */
+export function sessionCookie(token: string, maxAgeSeconds: number): string {
+  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure}`;
 }
 
 function isValidSessionToken(
@@ -52,7 +86,7 @@ export async function createSession(
     tokenHash: hashToken(token),
     userId,
     expiresAt,
-    ipHash: hashRequestContext(request.headers.get("x-forwarded-for")),
+    ipHash: clientAddressHash(request),
     userAgentHash: hashRequestContext(request.headers.get("user-agent")),
   });
   return { token, expiresAt };
@@ -141,6 +175,32 @@ export async function revokeUserSessions(
     .update(sessions)
     .set({ revokedAt: options.now ?? new Date() })
     .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+    .returning({ id: sessions.id });
+  return { revoked: revoked.length };
+}
+
+/**
+ * Revokes every active session for a user except the one that made the
+ * request, so a password change keeps the current device signed in while
+ * invalidating other devices.
+ */
+export async function revokeOtherUserSessions(
+  request: Request,
+  userId: string,
+  options: RevokeUserSessionsOptions = {},
+): Promise<RevokeUserSessionsResult> {
+  const token = getSessionToken(request);
+  const currentTokenHash = token ? hashToken(token) : null;
+  const revoked = await (options.database ?? db)
+    .update(sessions)
+    .set({ revokedAt: options.now ?? new Date() })
+    .where(
+      and(
+        eq(sessions.userId, userId),
+        isNull(sessions.revokedAt),
+        currentTokenHash ? ne(sessions.tokenHash, currentTokenHash) : undefined,
+      ),
+    )
     .returning({ id: sessions.id });
   return { revoked: revoked.length };
 }

@@ -271,6 +271,10 @@ integrationDescribe("AI provider credential administration", () => {
           "PUT",
           administrator.headers,
           {
+            // Pin the defaults so the assertion does not depend on the
+            // ambient routing of a shared database.
+            defaultProvider: "google_ai_studio",
+            defaultModel: "gemma-4-31b-it",
             tasks: {
               article_framing: { provider: "subq", model: "subq-snap-1.3" },
             },

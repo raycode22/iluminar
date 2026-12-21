@@ -13,6 +13,8 @@ export const rssItemSchema = z.object({
   language: z.string().max(40).optional(),
   category: z.string().max(200).optional(),
   imageUrl: z.string().url().max(2048).optional(),
+  sourceName: z.string().max(300).optional(),
+  sourceUrl: z.string().url().max(2048).optional(),
 });
 
 export type RssItem = z.infer<typeof rssItemSchema>;
@@ -33,8 +35,9 @@ export type FeedInspection =
 
 function text(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined;
-  if (value && typeof value === "object" && "#" in value) {
-    const textValue = (value as unknown as { "#text": unknown })["#text"];
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const textValue = record["#text"] ?? record["#"];
     return typeof textValue === "string"
       ? textValue.trim() || undefined
       : undefined;
@@ -142,6 +145,7 @@ function buildEntry(
   idField: unknown,
 ): RssItem {
   if (!rawLink) throw new Error("Feed entry has no link or identifier");
+  const source = first(entry.source);
   return rssItemSchema.parse({
     title: text(entry.title) ?? "Untitled",
     link: canonicalizeArticleUrl(rawLink),
@@ -161,6 +165,11 @@ function buildEntry(
     language: text(entry.language) ?? fallbackLanguage,
     category: entryCategory(entry),
     imageUrl: entryImageUrl(entry),
+    sourceName: text(source),
+    sourceUrl:
+      source && typeof source === "object"
+        ? httpUrl(attribute(source, "url"))
+        : undefined,
   });
 }
 

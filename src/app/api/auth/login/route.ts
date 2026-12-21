@@ -10,14 +10,15 @@ import {
 } from "@/modules/auth/login-throttle";
 import { cleanupAuthArtifacts } from "@/modules/auth/retention";
 import {
+  clientAddressHash,
   createSession,
-  hashRequestContext,
-  SESSION_COOKIE,
+  sessionCookie,
   SESSION_TTL_SECONDS,
 } from "@/modules/auth/session";
 import {
   apiError,
   handleApiError,
+  readJsonBody,
   recordAuditEvent,
   validateMutationOrigin,
 } from "@/server/api";
@@ -36,12 +37,11 @@ export async function POST(request: Request) {
   const csrf = validateMutationOrigin(request);
   if (csrf) return csrf;
   try {
-    const body = loginSchema.parse(await request.json());
+    const body = loginSchema.parse(await readJsonBody(request));
     // Opportunistic, bounded cleanup: the in-process marker limits this to one
     // small batch per five minutes, and a failure never blocks login.
     await cleanupAuthArtifacts().catch(() => undefined);
-    const ipHash =
-      hashRequestContext(request.headers.get("x-forwarded-for")) ?? null;
+    const ipHash = clientAddressHash(request) ?? null;
 
     const throttle = await readLoginThrottle(db, {
       email: body.email,
@@ -105,7 +105,7 @@ export async function POST(request: Request) {
     });
     response.headers.set(
       "set-cookie",
-      `${SESSION_COOKIE}=${encodeURIComponent(session.token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${SESSION_TTL_SECONDS}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`,
+      sessionCookie(session.token, SESSION_TTL_SECONDS),
     );
     return response;
   } catch (error) {

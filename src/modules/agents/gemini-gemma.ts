@@ -132,7 +132,7 @@ export class GemmaModelProvider implements ModelProvider {
     }
     return {
       provider: this.provider,
-      modelIdentifier: response.modelVersion ?? this.modelIdentifier,
+      modelIdentifier: this.modelIdentifier,
       text,
       responseId: response.responseId,
       finishReason: response.candidates?.[0]?.finishReason,
@@ -144,7 +144,10 @@ export class GemmaModelProvider implements ModelProvider {
       },
       metadata: {
         responseId: response.responseId ?? null,
-        modelVersion: response.modelVersion ?? null,
+        modelVersion:
+          typeof response.modelVersion === "string"
+            ? response.modelVersion.slice(0, 200)
+            : null,
         finishReason: response.candidates?.[0]?.finishReason ?? null,
       },
     };

@@ -19,8 +19,9 @@ async function main(): Promise<void> {
 
   try {
     const revokedSessions = await db.transaction(async (transaction) => {
+      await transaction.execute(sql`SET LOCAL lock_timeout = '10s'`);
       await transaction.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtext('iluminar-admin-password-reset'))`,
+        sql`SELECT pg_advisory_xact_lock(hashtextextended('iluminar-admin-password-reset', 0))`,
       );
       const [user] = await transaction
         .select({ id: users.id })

@@ -2,7 +2,7 @@ import { and, count, desc, eq, gte, ilike, lte } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/server/db";
 import { auditEvents } from "@/server/db/schema";
-import { handleApiError, requirePermission } from "@/server/api";
+import { handleApiError, requireAdministratorApi } from "@/server/api";
 
 const querySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -16,7 +16,7 @@ const querySchema = z.object({
 });
 
 export async function GET(request: Request) {
-  const authorization = await requirePermission(request, "users.manage");
+  const authorization = await requireAdministratorApi(request);
   if (!authorization.ok) return authorization.response;
   try {
     const url = new URL(request.url);

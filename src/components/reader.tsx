@@ -11,6 +11,7 @@ import {
   safeHttpUrl,
   sharedHeadlineTerms,
 } from "@/lib/presentation";
+import { ObservedActivitySpan } from "@/components/reader-charts";
 
 export type ReaderStorySummary = {
   id: string;
@@ -39,6 +40,21 @@ export function PublisherMark({
       {publisherInitial(name)}
     </span>
   );
+}
+
+export function plainReviewStatus(value: string): string {
+  const labels: Record<string, string> = {
+    draft: "Draft",
+    under_review: "Being examined",
+    reviewed: "Reviewed",
+    disputed: "Disputed",
+    corrected: "Corrected",
+    superseded: "Updated assessment",
+    pending: "Being examined",
+    approved: "Reviewed",
+    rejected: "Not accepted",
+  };
+  return labels[value] ?? value.replaceAll("_", " ");
 }
 
 export function CategoryTag({ category }: { category: string | null }) {
@@ -142,7 +158,7 @@ export function ArticleCard({
               Coverage file
             </Link>
           ) : (
-            <span className="quiet-text">Ungrouped</span>
+            <span className="quiet-text">No coverage file yet</span>
           )}
           <RelevanceTag classification={article.relevanceClassification} />
           {original ? (
@@ -161,7 +177,13 @@ export function ArticleCard({
   );
 }
 
-export function StoryCard({ story }: { story: ReaderStorySummary }) {
+export function StoryCard({
+  story,
+  maxSpanMs,
+}: {
+  story: ReaderStorySummary;
+  maxSpanMs?: number;
+}) {
   return (
     <article className="story-card">
       <div className="story-card-topline">
@@ -175,7 +197,7 @@ export function StoryCard({ story }: { story: ReaderStorySummary }) {
           {story.itemCount === 1 ? "1 article" : `${story.itemCount} articles`}
         </span>
         <span className="story-card-review">
-          {story.reviewStatus.replaceAll("_", " ")}
+          {plainReviewStatus(story.reviewStatus)}
         </span>
       </div>
       <h3>
@@ -188,10 +210,12 @@ export function StoryCard({ story }: { story: ReaderStorySummary }) {
           {story.latestExcerpt ?? story.summary}
         </p>
       ) : null}
-      <p className="story-card-meta">
-        Observed {formatManilaDate(story.earliestPublished)} to{" "}
-        {formatManilaDate(story.latestPublished)} · method {story.methodVersion}
-      </p>
+      <ObservedActivitySpan
+        earliest={story.earliestPublished}
+        latest={story.latestPublished}
+        itemCount={story.itemCount}
+        maxSpanMs={maxSpanMs}
+      />
     </article>
   );
 }

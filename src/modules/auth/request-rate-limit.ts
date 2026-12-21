@@ -4,7 +4,7 @@ import type { NextResponse } from "next/server";
 import { ingestionRateLimitWindows } from "@/server/db/schema";
 import * as schema from "@/server/db/schema";
 import { apiError } from "@/server/api";
-import { hashRequestContext } from "@/modules/auth/session";
+import { clientAddressHash } from "@/modules/auth/session";
 
 type Database = PostgresJsDatabase<typeof schema>;
 
@@ -15,15 +15,12 @@ type Database = PostgresJsDatabase<typeof schema>;
 export const PUBLIC_DIRECTORY_LIMIT_PER_MINUTE = 60;
 export const PUBLIC_READER_LIMIT_PER_MINUTE = 120;
 export const PUBLIC_DIRECTORY_WINDOW_SECONDS = 60;
+/** Account mutations are cheap but still bounded per subject and action. */
+export const ACCOUNT_MUTATION_LIMIT_PER_MINUTE = 30;
 
 /** Hash the client address; callers without one are not bucketed. */
 export function publicClientKey(request: Request): string | null {
-  return (
-    hashRequestContext(
-      request.headers.get("x-forwarded-for") ??
-        request.headers.get("x-real-ip"),
-    ) ?? null
-  );
+  return clientAddressHash(request) ?? null;
 }
 
 export function rateLimitWindowStart(now: Date, windowSeconds: number): Date {
@@ -81,6 +78,34 @@ export async function reservePublicRead(
           now,
         ),
       };
+}
+
+/**
+ * Rate limits an authenticated account mutation (or an anonymous one keyed by
+ * hashed client address). Returns a ready 429 with a bounded Retry-After, or
+ * null when the request may proceed.
+ */
+export async function enforceAccountMutationLimit(
+  database: Database,
+  subject: string,
+  action: string,
+  options: { limit?: number } = {},
+): Promise<NextResponse | null> {
+  const budget = await reservePublicRead(
+    database,
+    `account:${action}:${subject}`,
+    {
+      limit: options.limit ?? ACCOUNT_MUTATION_LIMIT_PER_MINUTE,
+    },
+  );
+  if (budget.allowed) return null;
+  const response = apiError(
+    429,
+    "RATE_LIMITED",
+    "Too many requests. Try again later.",
+  );
+  response.headers.set("retry-after", String(budget.retryAfterSeconds));
+  return response;
 }
 
 /**

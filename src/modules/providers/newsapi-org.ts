@@ -5,6 +5,7 @@ import type {
 } from "@/modules/providers/types";
 import {
   arrayFrom,
+  assertProviderPayloadSuccess,
   normalizeProviderArticle,
 } from "@/modules/providers/normalize";
 import { parseGenericQuota } from "@/modules/providers/quota";
@@ -43,6 +44,7 @@ export const newsApiOrgAdapter: ProviderAdapter = {
     return { url, headers: { "x-api-key": credentials.apiKey } };
   },
   parseResponse(payload: unknown, query: ProviderQuery): ProviderPage {
+    assertProviderPayloadSuccess("newsapi_org", payload);
     const root =
       payload && typeof payload === "object"
         ? (payload as Record<string, unknown>)
@@ -61,7 +63,6 @@ export const newsApiOrgAdapter: ProviderAdapter = {
           author: (value as Record<string, unknown>)?.author,
           description: (value as Record<string, unknown>)?.description,
           publishedAt: (value as Record<string, unknown>)?.publishedAt,
-          providerTimestamp: root.status === "ok" ? undefined : undefined,
           imageUrl: (value as Record<string, unknown>)?.urlToImage,
           raw: value,
         }),

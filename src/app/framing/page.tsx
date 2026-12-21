@@ -63,6 +63,13 @@ export default async function FramingPage() {
         } with a non-draft stored review status. Human review decisions are not included in this list.`}
         limitation="Article framing describes emphasis, not factual accuracy or publisher orientation."
       />
+      <p className="method-note">
+        Machine drafts can be inspected and reviewed in the{" "}
+        <Link href="/admin/framing-review">
+          Control Center framing review queue
+        </Link>
+        . Reviews are append-only and never modify the stored assessment.
+      </p>
       {rows.length === 0 ? (
         <AnalysisPanel
           title="No framing assessments yet"

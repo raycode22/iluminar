@@ -6,23 +6,18 @@ import {
   HeadlineComparison,
   HonestState,
   PublisherMark,
+  plainReviewStatus,
 } from "@/components/reader";
+import {
+  DistributionChart,
+  ObservedPosition,
+} from "@/components/reader-charts";
 import { StoryCorrectionControls } from "@/components/story-correction-controls";
+import { LibrarySaveControl } from "@/components/library-save-control";
+import { getPageSession } from "@/modules/auth/page-access";
 import { formatManilaDate, safeHttpUrl } from "@/lib/presentation";
 
 export const dynamic = "force-dynamic";
-
-function plainReviewStatus(value: string) {
-  const labels: Record<string, string> = {
-    draft: "Draft",
-    under_review: "Being examined",
-    reviewed: "Reviewed",
-    disputed: "Disputed",
-    corrected: "Corrected",
-    superseded: "Updated assessment",
-  };
-  return labels[value] ?? value.replaceAll("_", " ");
-}
 
 export default async function StoryComparisonPage({
   params,
@@ -34,6 +29,7 @@ export default async function StoryComparisonPage({
     .uuid()
     .safeParse((await params).storyId);
   if (!parsed.success) notFound();
+  const viewer = await getPageSession();
 
   let result: Awaited<ReturnType<typeof getRealStory>>;
   try {
@@ -81,6 +77,18 @@ export default async function StoryComparisonPage({
       (a.time ?? Number.POSITIVE_INFINITY) -
       (b.time ?? Number.POSITIVE_INFINITY),
   );
+  const observedRank = new Map(
+    orderedTimeEntries.map((entry, index) => [
+      entry.item.contentItemId,
+      index + 1,
+    ]),
+  );
+  const publisherCounts = [
+    ...result.items.reduce((counts, item) => {
+      counts.set(item.publisherName, (counts.get(item.publisherName) ?? 0) + 1);
+      return counts;
+    }, new Map<string, number>()),
+  ].sort((left, right) => right[1] - left[1]);
 
   return (
     <div className="article-shell">
@@ -125,6 +133,14 @@ export default async function StoryComparisonPage({
             </>
           ) : null}
         </div>
+        <div className="article-actions">
+          <LibrarySaveControl
+            kind="story"
+            id={result.story.id}
+            signedIn={viewer !== null}
+            signInNext={`/stories/${result.story.id}`}
+          />
+        </div>
       </header>
 
       <section aria-labelledby="coverage-heading">
@@ -134,9 +150,29 @@ export default async function StoryComparisonPage({
             {publishers.size} publisher{publishers.size === 1 ? "" : "s"}
           </span>
         </div>
+        <DistributionChart
+          caption={`Article records by publisher in this coverage file (${result.items.length} records).`}
+          rows={publisherCounts.map(([name, count]) => ({
+            key: name,
+            label: name,
+            value: count,
+            shareLabel: `${count} of ${result.items.length} record${
+              result.items.length === 1 ? "" : "s"
+            }`,
+          }))}
+          emptyLabel="No article records are grouped into this coverage file."
+        />
         <div className="coverage-grid">
           {result.items.map((item) => {
             const link = safeHttpUrl(item.canonicalUrl);
+            const observed = item.publishedAt ?? item.collectedAt;
+            const observedTime = new Date(observed).getTime();
+            const position =
+              hasTimeSpan &&
+              earliestTime !== null &&
+              !Number.isNaN(observedTime)
+                ? ((observedTime - earliestTime) / observedSpan) * 100
+                : null;
             return (
               <article className="coverage-card" key={item.contentItemId}>
                 <header>
@@ -153,13 +189,21 @@ export default async function StoryComparisonPage({
                 ) : (
                   <p>No permitted excerpt was supplied for this record.</p>
                 )}
+                <ObservedPosition
+                  position={position}
+                  label={
+                    position === null
+                      ? `Observed ${formatManilaDate(observed)} · no comparable span`
+                      : `Observed record ${observedRank.get(
+                          item.contentItemId,
+                        )} of ${result.items.length} by time · ${formatManilaDate(
+                          observed,
+                        )}`
+                  }
+                />
                 <footer>
-                  <time
-                    dateTime={new Date(
-                      item.publishedAt ?? item.collectedAt,
-                    ).toISOString()}
-                  >
-                    {formatManilaDate(item.publishedAt ?? item.collectedAt)}
+                  <time dateTime={new Date(observed).toISOString()}>
+                    {formatManilaDate(observed)}
                   </time>
                   <span aria-hidden="true">·</span>
                   <span>{item.language ?? "Language not supplied"}</span>
@@ -328,9 +372,12 @@ export default async function StoryComparisonPage({
             audited and require editorial permission. They do not delete the
             original matcher rationale.
           </p>
-          <p className="method-note">
-            Matching method version: {result.story.methodVersion}
-          </p>
+          <details className="reader-subpanel">
+            <summary>Technical record</summary>
+            <p className="method-note">
+              Matching method version: {result.story.methodVersion}
+            </p>
+          </details>
           <StoryCorrectionControls
             storyId={result.story.id}
             items={result.items.map((item) => ({

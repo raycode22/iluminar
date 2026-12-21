@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listReaderCategoryFacets } from "@/modules/reader/queries";
 import { PageIntro } from "@/components/analysis-components";
 import { DataDisclosure, EmptyState } from "@/components/reader";
+import { MeterBar } from "@/components/reader-charts";
 import {
   categoryHref,
   displayCategory,
@@ -28,6 +29,12 @@ export default async function CategoriesPage() {
       </div>
     );
   }
+
+  const totalCategorized = facets.reduce(
+    (sum, facet) => sum + facet.articleCount,
+    0,
+  );
+  const largestCategory = facets[0]?.articleCount ?? 0;
 
   return (
     <div className="reader-page">
@@ -57,6 +64,20 @@ export default async function CategoriesPage() {
               {isGenericSection(facet.category) ? (
                 <em>Provider bucket label</em>
               ) : null}
+              <MeterBar
+                share={
+                  largestCategory > 0
+                    ? (facet.articleCount / largestCategory) * 100
+                    : 0
+                }
+              />
+              <span className="distribution-share">
+                {totalCategorized > 0
+                  ? `${Math.round(
+                      (facet.articleCount / totalCategorized) * 100,
+                    )}% of categorized records`
+                  : "No categorized records"}
+              </span>
             </Link>
           ))}
         </div>
@@ -64,7 +85,8 @@ export default async function CategoriesPage() {
       <DataDisclosure>
         Labels are shown verbatim apart from capitalization. Some are topic
         names, some are site sections, and some are provider buckets such as
-        “Top”. Counts describe stored records only.
+        “Top”. Bars scale to the largest category count in this list. Counts
+        describe stored records only.
       </DataDisclosure>
     </div>
   );

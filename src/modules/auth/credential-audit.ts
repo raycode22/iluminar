@@ -1,6 +1,6 @@
 import { db } from "@/server/db";
 import { auditEvents } from "@/server/db/schema";
-import { hashRequestContext } from "@/modules/auth/session";
+import { clientAddressHash } from "@/modules/auth/session";
 
 /**
  * Audit convention for the Control Center credentials surface. Actions are
@@ -39,6 +39,6 @@ export async function recordCredentialAuditEvent(
       action: input.action,
       ...input.metadata,
     },
-    ipHash: hashRequestContext(request.headers.get("x-forwarded-for")),
+    ipHash: clientAddressHash(request),
   });
 }

@@ -183,10 +183,16 @@ test("admin area redirects unauthenticated visitors to the labeled login page", 
   await page.goto("/admin/sources");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
 
+  await page.goto("/admin/aggregator");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
   await page.goto("/admin/ingestion");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
 
   await page.goto("/admin/review");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
+  await page.goto("/admin/framing-review");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
 
   await page.goto("/admin/security");
@@ -204,8 +210,184 @@ test("admin area redirects unauthenticated visitors to the labeled login page", 
   await page.goto("/admin/orientation");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
 
+  await page.goto("/admin/practice");
+  await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+
   await page.goto("/admin/system-settings");
   await expect(page).toHaveURL(/\/login\?next=%2Fadmin/);
+});
+
+test("anonymous visitors see sign in, never an admin link or sign out", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const account = page.locator(".account-control");
+  await expect(account.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(account.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  await expect(
+    account.getByRole("link", { name: "Control Center" }),
+  ).toHaveCount(0);
+  await expect(account.getByRole("button", { name: "Sign out" })).toHaveCount(
+    0,
+  );
+});
+
+test("account area redirects anonymous visitors to the login page", async ({
+  page,
+}) => {
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/login\?next=%2Faccount/);
+  await expect(
+    page.getByRole("heading", { name: "Sign in", level: 1 }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await expect(page.locator("input[type='password']")).toHaveValue("");
+});
+
+test("anonymous readers see a sign-in link instead of an article save control", async ({
+  page,
+}) => {
+  await page.goto("/articles");
+  const card = page.locator(".news-card h3 a").first();
+  const empty = page.getByText("No ingested articles");
+  await expect(card.or(empty).first()).toBeVisible();
+  if (await empty.isVisible()) {
+    test.skip(true, "Requires an ingested article record");
+  }
+  await card.click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const save = page.getByRole("link", { name: "Sign in to save" });
+  await expect(save).toBeVisible();
+  await expect(save).toHaveAttribute("href", /^\/login\?next=%2Farticles%2F/);
+  await expect(page.getByRole("button", { name: "Save article" })).toHaveCount(
+    0,
+  );
+});
+
+test("anonymous readers see a sign-in link instead of a story save control", async ({
+  page,
+}) => {
+  await page.goto("/stories");
+  const card = page.locator(".story-card a[href^='/stories/']").first();
+  const empty = page.getByText("No coverage files match");
+  await expect(card.or(empty).first()).toBeVisible();
+  if (await empty.isVisible()) {
+    test.skip(true, "Requires a stored coverage file");
+  }
+  await card.click();
+  await expect(
+    page.getByRole("heading", { name: "Coverage in this sample" }),
+  ).toBeVisible();
+  const save = page.getByRole("link", { name: "Sign in to save" });
+  await expect(save).toBeVisible();
+  await expect(save).toHaveAttribute("href", /^\/login\?next=%2Fstories%2F/);
+  await expect(page.getByRole("button", { name: "Save story" })).toHaveCount(0);
+});
+
+test("register page renders an accessible account request form", async ({
+  page,
+}) => {
+  // First visit compiles the route on the dev server; allow for that once.
+  await page.goto("/register", { waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("heading", { name: "Create an account", level: 1 }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByLabel("Display name")).toBeVisible();
+  await expect(page.getByLabel("Email")).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Confirm password")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Request account" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+    "href",
+    "/login",
+  );
+  await expect(
+    page.getByText("Administrator accounts are created by the operator."),
+  ).toBeVisible();
+  const passwordInputs = page.locator("input[type='password']");
+  await expect(passwordInputs).toHaveCount(2);
+  await expect(passwordInputs.nth(0)).toHaveValue("");
+  await expect(passwordInputs.nth(1)).toHaveValue("");
+});
+
+test("account control stays neutral until the session resolves", async ({
+  page,
+}) => {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/auth/me", async (route) => {
+    await gate;
+    await route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: {
+          code: "UNAUTHENTICATED",
+          message: "Authentication is required",
+        },
+      }),
+    });
+  });
+
+  await page.goto("/");
+  const account = page.locator(".account-control");
+  await expect(account.getByText("Account", { exact: true })).toBeVisible();
+  await expect(account.getByRole("link", { name: "Sign in" })).toHaveCount(0);
+  release();
+  await expect(account.getByRole("link", { name: "Sign in" })).toBeVisible();
+});
+
+test("administrator account menu exposes the control center", async ({
+  page,
+}) => {
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data: {
+          id: "034baf03-6425-486d-8fe1-7119bb8d7556",
+          email: "administrator@example.test",
+          displayName: "Ada Administrator",
+          role: "administrator",
+        },
+      }),
+    }),
+  );
+
+  await page.goto("/");
+  const account = page.locator(".account-control");
+  await account.locator("summary").click();
+  await expect(account.getByText("Ada Administrator").first()).toBeVisible();
+  await expect(account.getByRole("link", { name: "Account" })).toHaveAttribute(
+    "href",
+    "/account",
+  );
+  await expect(
+    account.getByRole("link", { name: "Control Center" }),
+  ).toHaveAttribute("href", "/admin");
+  await expect(account.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await expect(
+    page.locator(".site-footer").getByRole("link", { name: "Account" }),
+  ).toHaveAttribute("href", "/account");
+});
+
+test("mobile menu carries the account control", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator(".account-control")).toBeHidden();
+  await page.getByLabel("Open navigation menu").click();
+  await expect(
+    page.locator(".mobile-menu-panel").getByRole("link", { name: "Sign in" }),
+  ).toBeVisible();
 });
 
 test("analytical pages state question, data, availability, and limitation", async ({
@@ -477,7 +659,7 @@ test("real article registry shows empty and populated states separately from syn
   ).toBeVisible();
   await expect(
     page.getByText(
-      "Real ingested records only. Synthetic demonstration fixtures are never included",
+      "Collected records only. Demonstration examples are never included",
     ),
   ).toBeVisible();
   await expect(
@@ -518,7 +700,7 @@ test("story page separates real ingested stories from the synthetic demonstratio
 }) => {
   await page.goto("/stories");
   await expect(
-    page.getByRole("heading", { name: "Latest story files" }),
+    page.getByRole("heading", { name: "Latest coverage files" }),
   ).toBeVisible();
   await expect(page.getByText("Synthetic demonstration")).toHaveCount(0);
 
@@ -601,7 +783,7 @@ test("media landscape distinguishes registered, verified, authorized, and indepe
     "Registered sources",
     "Registered publishers",
     "Publishers with verified identity",
-    "Publishers with active ingestion",
+    "Publishers with active collection",
     "Publishers with collected articles",
     "Publishers with unique contributions",
     "Verified parent organizations",
@@ -613,12 +795,16 @@ test("media landscape distinguishes registered, verified, authorized, and indepe
   await expect(
     page.getByRole("heading", { name: "Regional and language representation" }),
   ).toBeVisible();
-  await expect(page.getByText("Source endpoints in this view")).toBeVisible();
+  await expect(page.getByText("Registered sources in this view")).toBeVisible();
   await expect(
     page.getByText("With a recorded geographic focus"),
   ).toBeVisible();
   await expect(page.getByText("With a recorded language")).toBeVisible();
-  await expect(page.getByText(/denominator: \d+/)).toBeVisible();
+  await expect(page.getByText(/total: \d+/)).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Language distribution (sources)" }),
+  ).toBeVisible();
+  await expect(page.locator(".stacked-share-track").first()).toBeVisible();
 });
 
 test("methodology explains separate layers and stated limits", async ({
@@ -693,6 +879,12 @@ test("coverage discloses publisher denominators without unsupported percentages"
     ).toBeVisible();
     await expect(page.getByText("Publishers needed for 50%")).toBeVisible();
     await expect(page.getByText(/of \d+ observations/).first()).toBeVisible();
+    if ((await page.locator(".distribution-chart").count()) > 0) {
+      await expect(page.locator(".distribution-chart").first()).toBeVisible();
+    }
+    if ((await page.locator("svg.sparkline").count()) > 0) {
+      await expect(page.locator("svg.sparkline").first()).toBeVisible();
+    }
   } else {
     await expect(
       page.getByText("No observations in this window"),
@@ -717,6 +909,9 @@ test("story comparison shows coverage metadata and correction controls", async (
   await expect(
     page.getByText(/Automatic observations about the headlines/),
   ).toBeVisible();
+  await expect(
+    page.locator(".coverage-card .activity-span-note").first(),
+  ).toBeVisible();
 });
 
 test("article card opens the reader record with provenance and honest analysis states", async ({
@@ -738,8 +933,8 @@ test("article card opens the reader record with provenance and honest analysis s
     "Philippine relevance",
     "Framing analysis",
     "Story membership",
-    "Provider provenance",
-    "Publisher identity",
+    "Where it came from",
+    "Publisher name basis",
   ]) {
     await expect(glance.getByText(label, { exact: true })).toBeVisible();
   }
@@ -766,6 +961,7 @@ test("category index links to a filtered article feed", async ({ page }) => {
   ).toBeVisible();
   const firstCategory = page.locator(".category-card").first();
   await expect(firstCategory).toBeVisible();
+  await expect(firstCategory.locator(".meter-bar")).toBeVisible();
   const label = (await firstCategory.locator("strong").textContent())?.trim();
   await firstCategory.click();
 
@@ -801,6 +997,11 @@ test("publisher index discloses attribution limits and links to a profile", asyn
   const profileLink = page
     .locator(".publisher-list a[href^='/publishers/']")
     .first();
+  if ((await page.locator(".publisher-list .meter-bar").count()) > 0) {
+    await expect(
+      page.locator(".publisher-list .meter-bar").first(),
+    ).toBeVisible();
+  }
   if ((await profileLink.count()) > 0) {
     await profileLink.click();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
@@ -887,6 +1088,7 @@ test("reader pages do not overflow at mobile width", async ({ page }) => {
     "/categories",
     "/publishers",
     "/methodology",
+    "/register",
     "/search?q=delivery",
     "/landscape",
     "/coverage",

@@ -22,9 +22,9 @@ This is a domain outline, not a final schema. Translate it into normalized Postg
 
 ## 3. Editorial orientation and practice
 
-- `orientation_assessments`: subject entity, scope, primary category or unclassified/mixed state, issue-specific descriptors, assessed period/effective dates, method version, rationale, confidence, review status, and supersession history.
-- `assessment_evidence`: evidence links to content items, public records, source documents, or other evidence; include support/counterevidence role, excerpt/reference, provenance, date, and rationale.
-- `editorial_practice_assessments`: subject/scope, separate dimensions for verification/transparency, reporting/opinion separation, and advocacy/partisanship; display labels/reason codes, method version, evidence, confidence, and review state.
+- `orientation_assessments` (implemented): subject entity, scope, primary category or unclassified/insufficient-evidence/under-review state, issue context, assessed period/effective dates, method version, rationale, confidence, review status, reviewer, and supersession history. It is the authoritative home for orientation; do not store orientation in the generic assessment table.
+- `orientation_assessment_evidence` / `assessment_evidence`: evidence links to content items, public records, source documents, or other evidence; include support/counterevidence role, excerpt/reference, provenance, date, and rationale. Reviews append a superseding assessment rather than editing history.
+- `editorial_practice_assessments` (implemented): subject/scope, separate dimensions for verification/transparency, reporting/opinion separation, and advocacy/partisanship; display labels/reason codes, method version, evidence, confidence, and review state. Each row records exactly one dimension, and reviews append a superseding row rather than editing history.
 - Do not use one shared `bias_score` or `credibility_score` as a substitute for these records.
 
 ## 4. Coverage and framing
@@ -46,6 +46,8 @@ This is a domain outline, not a final schema. Translate it into normalized Postg
 - `evidence_items`: source URL/ID, entity, publication date, evidence type, provenance, permitted excerpt/reference, independence/directness metadata, and retrieval metadata.
 - `claim_evidence`: claim/evidence relationship (supports, contradicts, qualifies, inconclusive), rationale, confidence, and reviewer state.
 - Claim assessments must preserve mixed and unresolved outcomes; do not force binary truth labels.
+- `claim_assessments` / `claim_assessment_evidence` (implemented): append-only assessments that reference the prior assessment for supersession, with per-assessment evidence relations kept separate from the shared `claim_evidence` links.
+- `research_findings` / `research_finding_dependencies` (implemented): append-only evidence-research records for one publisher entity (identity, ownership, affiliation, funding, syndication, conflict disclosure), with proposed relationship fields, methodology version, researcher attribution, status, and supersession. Each reference is stored as an `evidence_items` row linked through provenance; findings never write `entity_relationships` directly.
 
 ## 7. Governance and audit
 
@@ -54,6 +56,9 @@ This is a domain outline, not a final schema. Translate it into normalized Postg
 - `reports_and_appeals`: user-submitted correction/dispute, target, evidence, workflow state, and resolution.
 - `audit_events`: actor, action, target, timestamp, and before/after references as appropriate.
 - `ingestion_runs` / `source_health`: source polling, fetch status, errors, latency, timestamps, and endpoint health.
+- `configuration_entries` / `configuration_history` (implemented): validated namespace/key settings with append-only history for rollback and audit. Operational tables such as `ingestion_providers` remain the source of truth for what is actually running.
+- `provider_credentials` (implemented): write-only provider credentials stored as AES-256-GCM ciphertext with a separate nonce, auth tag, key version, and masked hint. No plaintext column exists; the encryption key comes from a server-side environment secret.
+- `agent_call_reservations` (implemented): PostgreSQL-backed slots that enforce the global model-call concurrency limit across workers, with expiry-based reclamation.
 
 ## 8. Data integrity and constraints
 
@@ -71,10 +76,11 @@ This is a domain outline, not a final schema. Translate it into normalized Postg
 
 ## 9. Proposed autonomous entities
 
-These are **logical entities for planning only**. No table or migration exists yet, and
-none is created in this documentation milestone. Existing article, story, entity,
-provider-provenance, and audit tables remain authoritative and are referenced rather
-than duplicated.
+These were originally **logical entities for planning only**. Several now exist as real
+tables (`agent_definitions`, `agent_tasks`, `agent_task_attempts`, `agent_usage_records`,
+`agent_call_reservations`, `framing_assessment_reviews`, `research_findings`); the rest
+remain planned. Existing article, story, entity, provider-provenance, and audit tables
+remain authoritative and are referenced rather than duplicated.
 
 | Entity                         | Purpose and key fields                                                                                                                                                      | Relationships                           | Provenance / retention / immutability                        | Indexing / access                                                                     |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------- |

@@ -413,7 +413,9 @@ async function requireAdministrator(userId: string) {
   return actor;
 }
 
-async function validateActivationRouting(modelConfig: Record<string, unknown>) {
+export async function validateActivationRouting(
+  modelConfig: Record<string, unknown>,
+) {
   const taskCategory = modelConfig.taskCategory;
   if (
     typeof taskCategory !== "string" ||

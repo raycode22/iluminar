@@ -3,6 +3,10 @@ import { notFound } from "next/navigation";
 import { getPublisherDiversity } from "@/modules/articles/queries";
 import { getPublisherOrientationView } from "@/modules/orientation/assessment";
 import {
+  getPublisherResearchView,
+  type PublisherResearchView,
+} from "@/modules/research/evidence-research";
+import {
   listReaderArticles,
   listReaderPublisherFacets,
 } from "@/modules/reader/queries";
@@ -15,7 +19,10 @@ import {
   PublisherMark,
   SectionHeading,
 } from "@/components/reader";
+import { DistributionChart, MeterBar } from "@/components/reader-charts";
 import { displayCategory, formatManilaDate } from "@/lib/presentation";
+import { PublisherPracticeSection } from "./practice-section";
+import { PublisherResearchSection } from "./publisher-research";
 
 export const dynamic = "force-dynamic";
 
@@ -242,6 +249,15 @@ export default async function PublisherProfilePage({
     }
   }
 
+  let researchView: PublisherResearchView | null = null;
+  if (publisherEntityId) {
+    try {
+      researchView = await getPublisherResearchView(publisherEntityId);
+    } catch {
+      researchView = null;
+    }
+  }
+
   let articles: Awaited<ReturnType<typeof listReaderArticles>> | null = null;
   try {
     articles = await listReaderArticles({
@@ -317,9 +333,7 @@ export default async function PublisherProfilePage({
             </dd>
           </div>
         </dl>
-        <span className="publisher-bar" aria-hidden="true">
-          <i style={{ width: `${Math.max(share, 4)}%` }} />
-        </span>
+        <MeterBar share={Math.max(share, 4)} />
         <p className="text-xs opacity-70">
           Bar length is proportional to the largest publisher count in the
           sample. It does not measure reach or influence.
@@ -337,6 +351,14 @@ export default async function PublisherProfilePage({
           <Link className="quiet-link" href="/landscape">
             Media landscape
           </Link>
+          {publisherEntityId ? (
+            <Link
+              className="quiet-link"
+              href={`/admin/research?subjectEntityId=${encodeURIComponent(publisherEntityId)}`}
+            >
+              Research findings
+            </Link>
+          ) : null}
         </div>
       </section>
 
@@ -431,6 +453,13 @@ export default async function PublisherProfilePage({
         </section>
       ) : null}
 
+      <PublisherPracticeSection subjectEntityId={publisherEntityId} />
+
+      <PublisherResearchSection
+        view={researchView}
+        subjectLinked={publisherEntityId !== null}
+      />
+
       {categories.length > 0 || languages.length > 0 ? (
         <section
           className="grid gap-2"
@@ -442,17 +471,29 @@ export default async function PublisherProfilePage({
           >
             Observed in the latest records
           </h2>
-          <div className="flex flex-wrap gap-2">
-            {categories.map(([category, articleCount]) => (
-              <span className="category-tag" key={category}>
-                {displayCategory(category)} · {articleCount}
-              </span>
-            ))}
-            {languages.map(([language, articleCount]) => (
-              <span className="signal-chip" key={language}>
-                {language} · {articleCount}
-              </span>
-            ))}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {categories.length > 0 ? (
+              <DistributionChart
+                caption="Categories"
+                rows={categories.map(([category, articleCount]) => ({
+                  key: category,
+                  label: displayCategory(category),
+                  value: articleCount,
+                  shareLabel: `${articleCount} of ${publisherArticles.length} readable records`,
+                }))}
+              />
+            ) : null}
+            {languages.length > 0 ? (
+              <DistributionChart
+                caption="Languages"
+                rows={languages.map(([language, articleCount]) => ({
+                  key: language,
+                  label: language,
+                  value: articleCount,
+                  shareLabel: `${articleCount} of ${publisherArticles.length} readable records`,
+                }))}
+              />
+            ) : null}
           </div>
           <p className="text-xs opacity-70">
             Values are derived from up to 12 readable article records returned

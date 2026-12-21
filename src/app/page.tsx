@@ -15,6 +15,7 @@ import {
   StatTile,
   StoryCard,
 } from "@/components/reader";
+import { MeterBar, observedSpanMs } from "@/components/reader-charts";
 import {
   categoryHref,
   displayCategory,
@@ -106,6 +107,17 @@ export default async function HomePage() {
   const [lead, ...rest] = data.latest.rows;
   const latest = rest.slice(0, 6);
   const leadOriginal = lead ? safeHttpUrl(lead.canonicalUrl) : null;
+  const maxContrastSpan = Math.max(
+    0,
+    ...data.contrasts.map((story) =>
+      observedSpanMs(story.earliestPublished, story.latestPublished),
+    ),
+  );
+  const publisherTotal = data.publishers.reduce(
+    (sum, publisher) => sum + publisher.articleCount,
+    0,
+  );
+  const largestPublisherCount = data.publishers[0]?.articleCount ?? 0;
 
   return (
     <div className="reader-page home-page">
@@ -207,14 +219,14 @@ export default async function HomePage() {
                   label="Publishers represented"
                   value={data.stats.publishers}
                 />
-                <StatTile label="Story files" value={data.stats.stories} />
+                <StatTile label="Coverage files" value={data.stats.stories} />
                 <StatTile
                   label="Active collection sources"
                   value={data.stats.activeSources}
                 />
               </div>
               <DataDisclosure>
-                Counts describe persisted records from authorized collection at{" "}
+                Counts describe stored records from authorized collection at{" "}
                 {formatManilaDate(data.stats.latestCollection)}. They are not a
                 national coverage estimate.
               </DataDisclosure>
@@ -235,24 +247,30 @@ export default async function HomePage() {
                       </span>
                       <strong>{publisher.articleCount}</strong>
                     </div>
-                    <span className="publisher-bar" aria-hidden="true">
-                      <i
-                        style={{
-                          width: `${Math.max(
-                            6,
-                            (publisher.articleCount /
-                              (data.publishers[0]?.articleCount ?? 1)) *
-                              100,
-                          )}%`,
-                        }}
-                      />
+                    <MeterBar
+                      share={
+                        largestPublisherCount > 0
+                          ? (publisher.articleCount / largestPublisherCount) *
+                            100
+                          : 0
+                      }
+                    />
+                    <span className="distribution-share">
+                      {publisher.articleCount} article
+                      {publisher.articleCount === 1 ? "" : "s"} ·{" "}
+                      {publisherTotal > 0
+                        ? `${Math.round(
+                            (publisher.articleCount / publisherTotal) * 100,
+                          )}% of the represented publishers' stored articles`
+                        : "No stored articles"}
                     </span>
                   </li>
                 ))}
               </ul>
               <p className="method-note">
-                Attribution is the original publisher recorded at collection,
-                not the API provider that delivered the record.
+                Bar length is proportional to the largest publisher count in
+                this list. Attribution is the original publisher recorded at
+                collection, not the API provider that delivered the record.
               </p>
             </div>
           </aside>
@@ -286,19 +304,23 @@ export default async function HomePage() {
           eyebrow="Coverage comparison"
           title="One story, many voices"
           href="/stories"
-          linkLabel="All story files"
+          linkLabel="All coverage files"
         />
         {data.contrasts.length > 0 ? (
           <div className="story-grid">
             {data.contrasts.map((story) => (
-              <StoryCard key={story.id} story={story} />
+              <StoryCard
+                key={story.id}
+                story={story}
+                maxSpanMs={maxContrastSpan}
+              />
             ))}
           </div>
         ) : (
           <EmptyState title="No multi-publisher stories in this sample yet">
             A story appears here only when the explainable matcher groups
-            articles from more than one publisher. Single-publisher story files
-            remain available under{" "}
+            articles from more than one publisher. Single-publisher coverage
+            files remain available under{" "}
             <Link className="quiet-link" href="/stories">
               Stories
             </Link>

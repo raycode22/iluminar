@@ -5,6 +5,7 @@ import type {
 } from "@/modules/providers/types";
 import {
   arrayFrom,
+  assertProviderPayloadSuccess,
   normalizeProviderArticle,
 } from "@/modules/providers/normalize";
 import { parseGenericQuota } from "@/modules/providers/quota";
@@ -39,10 +40,16 @@ export const freeNewsApiIoAdapter: ProviderAdapter = {
       if (/^\d+$/.test(query.page)) url.searchParams.set("offset", query.page);
       else url.searchParams.set("cursor", query.page);
     }
-    if (query.pageSize) url.searchParams.set("limit", String(query.pageSize));
+    if (query.pageSize) {
+      url.searchParams.set(
+        "limit",
+        String(Math.min(query.pageSize, this.maxPageSize)),
+      );
+    }
     return { url, headers: { "x-api-key": credentials.apiKey } };
   },
   parseResponse(payload: unknown): ProviderPage {
+    assertProviderPayloadSuccess("freenewsapi_io", payload);
     const root =
       payload && typeof payload === "object"
         ? (payload as Record<string, unknown>)

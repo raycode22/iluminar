@@ -23,6 +23,17 @@ function resetAt(headers: Headers): Date | null {
   );
 }
 
+function retryAfterSeconds(headers: Headers): number | undefined {
+  const raw = headers.get("retry-after");
+  if (raw === null) return undefined;
+  const numeric = Number(raw);
+  if (Number.isFinite(numeric)) return numeric;
+  const date = Date.parse(raw);
+  return Number.isNaN(date)
+    ? undefined
+    : Math.max(0, Math.ceil((date - Date.now()) / 1000));
+}
+
 export function parseGenericQuota(headers: Headers): ProviderQuota {
   const remaining = numeric(headers, [
     "x-ratelimit-remaining",
@@ -34,7 +45,7 @@ export function parseGenericQuota(headers: Headers): ProviderQuota {
     "ratelimit-limit",
     "x-rate-limit-limit",
   ]);
-  const retryAfter = numeric(headers, ["retry-after"]);
+  const retryAfter = retryAfterSeconds(headers);
   return {
     dailyUsed:
       remaining !== undefined && limit !== undefined

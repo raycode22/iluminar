@@ -210,6 +210,16 @@ export function framingArticleFingerprint(input: {
     .digest("hex");
 }
 
+/**
+ * Publisher material is untrusted data. It is bounded and any closing tag it
+ * contains is neutralized so it cannot end the data section early.
+ */
+function boundedMaterial(value: string, maximum: number): string {
+  return value
+    .slice(0, maximum)
+    .replace(/<\/(headline|permitted_excerpt|article)>/gi, "&lt;/$1&gt;");
+}
+
 function buildPrompt(input: {
   title: string;
   excerpt: string | null;
@@ -245,8 +255,8 @@ function buildPrompt(input: {
     }),
     "",
     "<article>",
-    `<headline>${input.title}</headline>`,
-    `<permitted_excerpt>${input.excerpt ?? ""}</permitted_excerpt>`,
+    `<headline>${boundedMaterial(input.title, 500)}</headline>`,
+    `<permitted_excerpt>${boundedMaterial(input.excerpt ?? "", 6000)}</permitted_excerpt>`,
     "</article>",
   ].join("\n");
 }

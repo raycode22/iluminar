@@ -2,9 +2,21 @@ import { lookup } from "node:dns/promises";
 import type { LookupAddress, LookupOptions } from "node:dns";
 import ipaddr from "ipaddr.js";
 import { Agent, fetch as undiciFetch } from "undici";
+import {
+  assertOutboundHostAllowed,
+  OutboundHostDeniedError,
+} from "@/modules/ingestion/outbound-host-policy";
 
 export type SafeFetchResult =
-  | { ok: true; status: number; body: string; contentType: string | null }
+  | {
+      ok: true;
+      status: number;
+      body: string;
+      contentType: string | null;
+      etag?: string | null;
+      lastModified?: string | null;
+      notModified?: boolean;
+    }
   | { ok: false; status: number | null; errorCode: string; message: string };
 
 type ResolvedAddress = LookupAddress;
@@ -30,7 +42,29 @@ export type SafeFetchOptions = {
   maxBytes?: number;
   maxRedirects?: number;
   onRequest?: (url: URL, redirectCount: number) => Promise<void>;
+  /** Extra request headers (lower-case names), validated before use. */
+  requestHeaders?: Record<string, string>;
 };
+
+function validatedRequestHeaders(
+  headers: Record<string, string> | undefined,
+):
+  | { ok: true; headers: Record<string, string> }
+  | { ok: false; message: string } {
+  if (!headers) return { ok: true, headers: {} };
+  for (const [name, value] of Object.entries(headers)) {
+    if (!/^[a-z0-9-]+$/.test(name)) {
+      return { ok: false, message: "Request header names must be lower-case" };
+    }
+    if (/[\r\n]/.test(value)) {
+      return {
+        ok: false,
+        message: "Request header values must be single-line",
+      };
+    }
+  }
+  return { ok: true, headers };
+}
 
 export type SafeFetchDependencies = {
   resolve: (hostname: string) => Promise<ResolvedAddress[]>;
@@ -142,6 +176,7 @@ async function resolveDestination(
   }
 
   const hostname = normalizeHostname(url.hostname);
+  assertOutboundHostAllowed(hostname);
   let addresses: ResolvedAddress[];
   const literal = ipaddr.isValid(hostname) ? ipaddr.parse(hostname) : null;
   if (literal) {
@@ -257,6 +292,15 @@ export async function safeFetchFeedWithDependencies(
   const timeoutMs = options.timeoutMs ?? 15_000;
   const maxBytes = options.maxBytes ?? 2_000_000;
   const maxRedirects = options.maxRedirects ?? 5;
+  const extraHeaders = validatedRequestHeaders(options.requestHeaders);
+  if (!extraHeaders.ok) {
+    return {
+      ok: false,
+      status: null,
+      errorCode: "INVALID_REQUEST_HEADER",
+      message: extraHeaders.message,
+    };
+  }
   const deadline = Date.now() + timeoutMs;
   let nextUrl = value;
 
@@ -269,6 +313,14 @@ export async function safeFetchFeedWithDependencies(
     try {
       validated = await resolveDestination(nextUrl, dependencies.resolve);
     } catch (error) {
+      if (error instanceof OutboundHostDeniedError) {
+        return {
+          ok: false,
+          status: null,
+          errorCode: "HOST_DENIED",
+          message: error.message,
+        };
+      }
       return {
         ok: false,
         status: null,
@@ -281,6 +333,14 @@ export async function safeFetchFeedWithDependencies(
     try {
       await options.onRequest?.(validated.url, redirectCount);
     } catch (error) {
+      if (error instanceof OutboundHostDeniedError) {
+        return {
+          ok: false,
+          status: null,
+          errorCode: "HOST_DENIED",
+          message: error.message,
+        };
+      }
       return {
         ok: false,
         status: null,
@@ -315,6 +375,7 @@ export async function safeFetchFeedWithDependencies(
           accept:
             "application/rss+xml, application/atom+xml, application/xml, text/xml, text/plain",
           "user-agent": "Iluminar-News-Intelligence/1.0",
+          ...extraHeaders.headers,
         },
       });
 
@@ -348,6 +409,19 @@ export async function safeFetchFeedWithDependencies(
           };
         }
         continue;
+      }
+
+      if (response.status === 304) {
+        await response.body?.cancel();
+        return {
+          ok: true,
+          status: 304,
+          body: "",
+          contentType: null,
+          etag: null,
+          lastModified: null,
+          notModified: true,
+        };
       }
 
       if (!response.ok) {
@@ -384,7 +458,15 @@ export async function safeFetchFeedWithDependencies(
           message: `Feed exceeds ${maxBytes} bytes`,
         };
       }
-      return { ok: true, status: response.status, body, contentType };
+      return {
+        ok: true,
+        status: response.status,
+        body,
+        contentType,
+        etag: response.headers.get("etag"),
+        lastModified: response.headers.get("last-modified"),
+        notModified: false,
+      };
     } catch (error) {
       return {
         ok: false,

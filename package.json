@@ -35,7 +35,14 @@
     "operator:record-evidence": "tsx --env-file=.env scripts/record-evidence.ts",
     "operator:record-claim": "tsx --env-file=.env scripts/record-claim.ts",
     "operator:assess-claim": "tsx --env-file=.env scripts/assess-claim.ts",
-    "operator:review-publisher-identity": "tsx --env-file=.env scripts/review-publisher-identity.ts"
+    "operator:review-publisher-identity": "tsx --env-file=.env scripts/review-publisher-identity.ts",
+    "operator:backfill-relevance": "tsx --env-file=.env scripts/backfill-relevance.ts",
+    "operator:source-coverage": "tsx --env-file=.env scripts/source-coverage-report.ts",
+    "operator:aggregator-ingest": "tsx --env-file=.env scripts/aggregator-ingest.ts",
+    "operator:extract-claims": "tsx --env-file=.env scripts/extract-claims.ts",
+    "operator:research-queue": "tsx --env-file=.env scripts/research-queue.ts",
+    "operator:register-default-agents": "tsx --env-file=.env scripts/register-default-agents.ts",
+    "operator:review-practice": "tsx --env-file=.env scripts/review-practice.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

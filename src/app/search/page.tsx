@@ -10,6 +10,7 @@ import {
   DataDisclosure,
   EmptyState,
   SectionHeading,
+  plainReviewStatus,
 } from "@/components/reader";
 import { displayCategory, formatManilaDate } from "@/lib/presentation";
 
@@ -204,7 +205,7 @@ export default async function SearchPage({
 
       {!hasFilters ? (
         <EmptyState title="Search the collected sample">
-          Results come only from persisted articles and story files. Try a
+          Results come only from stored articles and coverage files. Try a
           publisher name, a place, or a word from a headline. Category and date
           filters also work without a query.
         </EmptyState>
@@ -246,7 +247,7 @@ export default async function SearchPage({
             <section aria-labelledby="story-results">
               <SectionHeading
                 id="story-results"
-                eyebrow={`${stories.length} story file${
+                eyebrow={`${stories.length} coverage file${
                   stories.length === 1 ? "" : "s"
                 } in the observed sample matching the query text`}
                 title="Stories"
@@ -256,7 +257,7 @@ export default async function SearchPage({
                   <li key={story.id}>
                     <Link href={`/stories/${story.id}`}>{story.title}</Link>
                     <p>
-                      Review status {story.reviewStatus.replaceAll("_", " ")} ·{" "}
+                      Review status {plainReviewStatus(story.reviewStatus)} ·{" "}
                       {formatManilaDate(story.updatedAt)}
                     </p>
                   </li>
@@ -306,7 +307,7 @@ export default async function SearchPage({
       ) : null}
 
       <DataDisclosure>
-        Search and filters cover the persisted monitored sample only. Counts are
+        Search and filters cover the stored monitored sample only. Counts are
         observed stored records, not estimates of national coverage. An empty
         result does not mean the story does not exist elsewhere. Date filters
         include the whole end date.

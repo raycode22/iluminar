@@ -22,10 +22,15 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
         body: JSON.stringify({ email, password }),
       });
       if (!response.ok) {
+        // Generic messages only: never echo the submitted email or password.
         setError(
-          response.status === 429
-            ? "Too many attempts. Try again later."
-            : "Sign-in failed. Check your email and password, then try again.",
+          response.status === 401
+            ? "The email or password is incorrect."
+            : response.status === 429
+              ? "Too many attempts. Wait a few minutes and try again."
+              : response.status === 403
+                ? "This sign-in request was rejected. Reload the page and try again."
+                : "Sign-in is temporarily unavailable. Try again.",
         );
         return;
       }

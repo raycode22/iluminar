@@ -248,6 +248,69 @@ export async function GET() {
           responses: { "200": { description: "Paginated audit events" } },
         },
       },
+      "/api/admin/claims/{claimId}": {
+        get: {
+          description:
+            "Claim detail with evidence links, independence and uncertainty summaries, the latest assessment, and bounded corrections.",
+          parameters: [
+            {
+              name: "claimId",
+              in: "path",
+              required: true,
+              schema: { type: "string", format: "uuid" },
+            },
+          ],
+          responses: {
+            "200": { description: "Claim detail" },
+            "401": { description: "Authentication required" },
+            "403": { description: "Administrator or editor role required" },
+            "404": { description: "Claim does not exist" },
+          },
+        },
+      },
+      "/api/admin/claims/{claimId}/assessments": {
+        post: {
+          description:
+            "Records a claim assessment through the claims service with the session reviewer identity.",
+          responses: {
+            "201": { description: "Recorded claim assessment" },
+            "400": { description: "Request validation failed" },
+            "401": { description: "Authentication required" },
+            "403": { description: "Administrator or editor role required" },
+            "404": { description: "Claim does not exist" },
+            "409": { description: "Claim lifecycle conflict" },
+            "422": { description: "Methodology or evidence record not found" },
+          },
+        },
+      },
+      "/api/admin/claims/{claimId}/evidence": {
+        post: {
+          description:
+            "Links an evidence item to a claim; the link is append-only.",
+          responses: {
+            "201": { description: "Linked evidence" },
+            "400": { description: "Request validation failed" },
+            "401": { description: "Authentication required" },
+            "403": { description: "Administrator or editor role required" },
+            "404": { description: "Claim does not exist" },
+            "409": { description: "Evidence is already linked" },
+            "422": { description: "Evidence record not found" },
+          },
+        },
+      },
+      "/api/admin/claims/{claimId}/reassess": {
+        post: {
+          description:
+            "Proposes a reassessment and returns the current state plus the evidence needed; never writes an assessment.",
+          responses: {
+            "200": { description: "Reassessment proposal" },
+            "400": { description: "Request validation failed" },
+            "401": { description: "Authentication required" },
+            "403": { description: "Administrator or editor role required" },
+            "404": { description: "Claim does not exist" },
+          },
+        },
+      },
       "/api/reviews": {
         post: {
           responses: { "201": { description: "Human review decision" } },

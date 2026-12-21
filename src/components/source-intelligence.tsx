@@ -71,7 +71,7 @@ export function SourceIntelligence({
           />
         </label>
         <label>
-          Ingestion health
+          Collection health
           <select
             className="select select-bordered"
             value={health}
@@ -181,7 +181,8 @@ export function SourceIntelligence({
                       )
                     : "No successful collection"}
                   <span className="table-secondary">
-                    Latest run: {row.latestRunStatus ?? "none"}
+                    Latest attempt:{" "}
+                    {row.latestRunStatus?.replaceAll("_", " ") ?? "none"}
                   </span>
                   {row.failureReason ? (
                     <span className="table-secondary">{row.failureReason}</span>

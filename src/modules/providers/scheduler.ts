@@ -9,6 +9,8 @@ export type ProviderRuntimeState = {
   cooldownUntil: Date | null;
   remainingQuota: number | null;
   quotaLimit: number | null;
+  /** When the reported quota resets; a passed reset makes it non-blocking. */
+  quotaResetAt?: Date | null;
 };
 
 export type ProviderBlockReason =
@@ -29,19 +31,20 @@ export function providerBlockReason(
   ) {
     return "circuit_open";
   }
-  if (state.remainingQuota !== null && state.remainingQuota <= 0) {
-    return "quota_exhausted";
-  }
-  const reserved =
-    state.quotaLimit === null
-      ? 0
-      : Math.floor(state.quotaLimit * (options.reservedQuotaPortion ?? 0.1));
-  if (
-    state.remainingQuota !== null &&
-    reserved > 0 &&
-    state.remainingQuota <= reserved
-  ) {
-    return "quota_reserved";
+  // A quota snapshot is only evidence for its own reset period. Once the
+  // reported reset time has passed, retrying once is correct: the provider
+  // has replenished the allowance even though no newer snapshot exists yet.
+  const quotaCurrent =
+    state.quotaResetAt == null || state.quotaResetAt.getTime() > now.getTime();
+  if (quotaCurrent && state.remainingQuota !== null) {
+    if (state.remainingQuota <= 0) return "quota_exhausted";
+    const reserved =
+      state.quotaLimit === null
+        ? 0
+        : Math.floor(state.quotaLimit * (options.reservedQuotaPortion ?? 0.1));
+    if (reserved > 0 && state.remainingQuota <= reserved) {
+      return "quota_reserved";
+    }
   }
   return null;
 }

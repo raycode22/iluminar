@@ -24,8 +24,13 @@ export function readHidden(prompt: string): Promise<string> {
     stdin.setRawMode(true);
     stdin.resume();
 
+    const onInputEnd = () => {
+      finish(new Error("Administrator setup input closed"));
+    };
+
     const finish = (error?: Error) => {
       stdin.removeListener("keypress", onKeypress);
+      stdin.removeListener("end", onInputEnd);
       stdin.setRawMode(previousRawMode ?? false);
       stdout.write("\n");
       if (error) reject(error);
@@ -48,6 +53,7 @@ export function readHidden(prompt: string): Promise<string> {
     };
 
     stdin.on("keypress", onKeypress);
+    stdin.once("end", onInputEnd);
   });
 }
 

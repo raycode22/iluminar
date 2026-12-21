@@ -1,4 +1,5 @@
 import { fetch as undiciFetch } from "undici";
+import { assertOutboundHostAllowed } from "@/modules/ingestion/outbound-host-policy";
 import type { ProviderKey } from "@/modules/providers/types";
 
 const allowedHosts: Record<ProviderKey, string[]> = {
@@ -21,9 +22,10 @@ export type ProviderFetch = (
 ) => Promise<ProviderHttpResponse>;
 
 export const defaultProviderFetch: ProviderFetch = async (url, init) => {
-  if (!url.protocol.startsWith("https:")) {
+  if (url.protocol !== "https:") {
     throw new Error("Provider requests must use HTTPS");
   }
+  assertOutboundHostAllowed(url.hostname);
   const response = await undiciFetch(url, {
     headers: init.headers,
     signal: init.signal,
@@ -57,9 +59,10 @@ export const defaultProviderFetch: ProviderFetch = async (url, init) => {
 
 export function createProviderFetch(providerKey: ProviderKey): ProviderFetch {
   return async (url, init) => {
-    if (!url.protocol.startsWith("https:")) {
+    if (url.protocol !== "https:") {
       throw new Error("Provider requests must use HTTPS");
     }
+    assertOutboundHostAllowed(url.hostname);
     if (!allowedHosts[providerKey].includes(url.hostname)) {
       throw new Error("Provider request host is not allowlisted");
     }

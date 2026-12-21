@@ -1,6 +1,11 @@
 import { PageIntro, AnalysisPanel } from "@/components/analysis-components";
 import { AnalyticalLayerHeader } from "@/components/analytical-layer";
-import { EmptyState } from "@/components/reader";
+import { EmptyState, plainReviewStatus } from "@/components/reader";
+import {
+  DistributionChart,
+  MeterBar,
+  Sparkline,
+} from "@/components/reader-charts";
 import {
   getPublisherDiversity,
   listRealStories,
@@ -40,7 +45,7 @@ export default async function CoveragePage() {
         <PageIntro
           eyebrow="Layer 2 · Coverage Comparison"
           title="Coverage analysis"
-          description="Observed coverage from persisted article records."
+          description="Observed coverage from stored article records."
         />
         <p className="registry-message registry-error" role="alert">
           Coverage data is temporarily unavailable. No estimated or synthetic
@@ -61,17 +66,25 @@ export default async function CoveragePage() {
     (total, row) => total + Number(row.itemCount),
     0,
   );
+  const maxStoryArticles = Math.max(
+    1,
+    ...stories.map((row) => Number(row.itemCount)),
+  );
+  const maxStoryPublishers = Math.max(
+    1,
+    ...stories.map((row) => Number(row.publisherCount)),
+  );
   return (
     <div className="analysis-page">
       <PageIntro
         eyebrow="Layer 2 · Coverage Comparison"
         title="Coverage analysis"
-        description="Counts describe only persisted articles in the observed sample. They are not audience share, reach, influence, or national coverage."
+        description="Counts describe only stored articles in the observed sample. They are not audience share, reach, influence, or national coverage."
       />
       <AnalyticalLayerHeader
         layer="Layer 2 · Coverage comparison"
         question="Which sources appear in the observed sample, and how is attention distributed?"
-        neededData="Persisted articles with publisher attribution, story grouping, and a disclosed time window."
+        neededData="Stored articles with publisher attribution, story grouping, and a disclosed time window."
         available={`${
           summary
             ? `Observed sample denominator ${summary.denominator}; ${summary.uniquePublishers} unique publishers`
@@ -203,41 +216,28 @@ export default async function CoveragePage() {
           ) : (
             <>
               <h3 className="text-base font-bold">Publisher distribution</h3>
-              <ul className="publisher-list">
-                {summary.publisherCounts.map((publisher) => (
-                  <li key={publisher.publisherKey}>
-                    <div className="publisher-list-row">
-                      <span className="publisher-list-name">
-                        {publisher.publisherName}
-                      </span>
-                      <strong>
-                        {publisher.count} observation
-                        {publisher.count === 1 ? "" : "s"}
-                      </strong>
-                    </div>
-                    <span
-                      className="publisher-bar"
-                      role="img"
-                      aria-label={`${publisher.publisherName}: ${share(
-                        publisher.share,
-                      )} of ${summary.denominator} observations`}
-                    >
-                      <i
-                        style={{
-                          width: `${Math.min(
-                            100,
-                            Math.max((publisher.share ?? 0) * 100, 2),
-                          )}%`,
-                        }}
-                      />
-                    </span>
-                    <span className="text-xs opacity-70">
-                      {share(publisher.share)} observed sample share of{" "}
-                      {summary.denominator} observations
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <Sparkline
+                values={summary.publisherCounts
+                  .map((publisher) => publisher.count)
+                  .sort((left, right) => right - left)}
+                label="Publisher observation counts ranked from largest to smallest. This is a ranked distribution, not a time trend."
+              />
+              <DistributionChart
+                caption={`${summary.publisherCounts.length} publisher name${
+                  summary.publisherCounts.length === 1 ? "" : "s"
+                } · ${summary.denominator} unique article observations`}
+                rows={summary.publisherCounts.map((publisher) => ({
+                  key: publisher.publisherKey,
+                  label: publisher.publisherName,
+                  value: publisher.count,
+                  shareLabel: `${share(publisher.share)} observed sample share of ${summary.denominator} observations`,
+                }))}
+                emptyLabel="No publisher observations in this window."
+              />
+              <p className="method-note">
+                Bars scale to the largest publisher count in this window. The
+                line above is the same ranked counts, not a trend over time.
+              </p>
 
               <h3 className="text-base font-bold">Concentration</h3>
               <dl className="coverage-count-list">
@@ -249,6 +249,11 @@ export default async function CoveragePage() {
                           summary.concentration.topPublisherShare,
                         )} of ${summary.denominator} observations`
                       : "None"}
+                    <MeterBar
+                      share={
+                        (summary.concentration.topPublisherShare ?? 0) * 100
+                      }
+                    />
                   </dd>
                 </div>
                 <div>
@@ -256,6 +261,9 @@ export default async function CoveragePage() {
                   <dd>
                     {share(summary.concentration.top3Share)} of{" "}
                     {summary.denominator} observations
+                    <MeterBar
+                      share={(summary.concentration.top3Share ?? 0) * 100}
+                    />
                   </dd>
                 </div>
                 <div>
@@ -266,6 +274,11 @@ export default async function CoveragePage() {
                   </dd>
                 </div>
               </dl>
+              <p className="method-note">
+                Concentration bars show observed-sample shares of{" "}
+                {summary.denominator} observations. They are not audience or
+                influence measures.
+              </p>
 
               <h3 className="text-base font-bold">Story disparities</h3>
               {disparities.length === 0 ? (
@@ -284,6 +297,18 @@ export default async function CoveragePage() {
                         {story.publisherCount} publisher
                         {story.publisherCount === 1 ? "" : "s"}
                       </p>
+                      <MeterBar
+                        share={
+                          (story.observationCount /
+                            Math.max(
+                              1,
+                              ...disparities.map(
+                                (entry) => entry.observationCount,
+                              ),
+                            )) *
+                          100
+                        }
+                      />
                       {story.absentPublishersElsewhere.length > 0 ? (
                         <p>
                           Active elsewhere in the sample but absent here:{" "}
@@ -297,6 +322,12 @@ export default async function CoveragePage() {
                   ))}
                 </ul>
               )}
+              {disparities.length > 0 ? (
+                <p className="method-note">
+                  Bars scale to the largest observation count in this list. They
+                  describe the observed sample only and are not severity scores.
+                </p>
+              ) : null}
               {disparities.length > 5 ? (
                 <p className="method-note">
                   Showing 5 of {disparities.length} stories with an observed
@@ -329,7 +360,7 @@ export default async function CoveragePage() {
 
       <AnalysisPanel
         title="Observed stories"
-        description="Article and publisher counts per persisted story."
+        description="Article and publisher counts per stored story."
       >
         {stories.length === 0 ? (
           <p role="status">No articles have been collected yet.</p>
@@ -345,7 +376,7 @@ export default async function CoveragePage() {
                 <tr>
                   <th scope="col">Story</th>
                   <th scope="col">Articles</th>
-                  <th scope="col">Publisher endpoints</th>
+                  <th scope="col">Publishers</th>
                   <th scope="col">Observed period</th>
                 </tr>
               </thead>
@@ -362,12 +393,23 @@ export default async function CoveragePage() {
                       <th scope="row">
                         {story.title}
                         <span className="table-secondary">
-                          Review: {story.reviewStatus} · method{" "}
-                          {story.methodVersion}
+                          Review: {plainReviewStatus(story.reviewStatus)}
                         </span>
                       </th>
-                      <td>{Number(itemCount)}</td>
-                      <td>{Number(publisherCount)}</td>
+                      <td>
+                        {Number(itemCount)}
+                        <MeterBar
+                          share={(Number(itemCount) / maxStoryArticles) * 100}
+                        />
+                      </td>
+                      <td>
+                        {Number(publisherCount)}
+                        <MeterBar
+                          share={
+                            (Number(publisherCount) / maxStoryPublishers) * 100
+                          }
+                        />
+                      </td>
                       <td>
                         {format(earliestPublished)} – {format(latestPublished)}
                       </td>
@@ -378,6 +420,10 @@ export default async function CoveragePage() {
             </table>
           </div>
         )}
+        <p className="method-note">
+          Bars scale to the largest count in each column. A story file groups
+          articles; it is not a verified event identity.
+        </p>
       </AnalysisPanel>
     </div>
   );

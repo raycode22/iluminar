@@ -26,7 +26,8 @@ async function main(): Promise<void> {
 
   try {
     await client.begin(async (transaction) => {
-      await transaction`SELECT pg_advisory_xact_lock(hashtext('iluminar-admin-bootstrap'))`;
+      await transaction`SET LOCAL lock_timeout = '10s'`;
+      await transaction`SELECT pg_advisory_xact_lock(hashtextextended('iluminar-admin-bootstrap', 0))`;
       const existing = await transaction`
         SELECT id FROM users WHERE role = 'administrator' LIMIT 1
       `;

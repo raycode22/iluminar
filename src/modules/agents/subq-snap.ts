@@ -72,10 +72,17 @@ export const subqQuestionsSchema = z
     },
   );
 
+// Publisher material is untrusted: bound every dimension so a hostile feed
+// cannot force an unbounded prompt or response allocation.
+export const subqMaxStateCharacters = 200_000;
+export const subqMaxAnswerOptions = 2_500;
+
+const boundedStateValue = z.record(z.string().max(100), z.unknown());
+
 export const subqStateSchema = z.union([
-  z.string().min(1),
-  z.record(z.string(), z.unknown()),
-  z.array(z.unknown()),
+  z.string().min(1).max(subqMaxStateCharacters),
+  boundedStateValue,
+  z.array(z.unknown()).max(subqMaxQuestions),
 ]);
 
 export const subqNoulAnswerSchema = z.object({
@@ -85,16 +92,26 @@ export const subqNoulAnswerSchema = z.object({
 
 export const subqChoiceAnswerSchema = z.object({
   type: z.literal("choice"),
-  choice: z.string().min(1),
-  probabilities: z.record(z.string(), z.number().min(0).max(1)),
+  choice: z.string().min(1).max(2_000),
+  probabilities: z
+    .record(z.string().max(2_000), z.number().min(0).max(1))
+    .refine(
+      (value) => Object.keys(value).length <= subqMaxAnswerOptions,
+      "Too many probability entries",
+    ),
   confidence: z.number().min(0).max(1),
 });
 
 export const subqScoreAnswerSchema = z.object({
   type: z.literal("score"),
   score: z.number().finite().nonnegative(),
-  legend: z.record(z.string(), z.string()),
-  probabilities: z.record(z.string(), z.number().min(0).max(1)),
+  legend: z.record(z.string().max(100), z.string().max(2_000)),
+  probabilities: z
+    .record(z.string().max(100), z.number().min(0).max(1))
+    .refine(
+      (value) => Object.keys(value).length <= 10,
+      "A score has at most ten levels",
+    ),
   confidence: z.number().min(0).max(1),
 });
 
@@ -104,10 +121,19 @@ export const subqAnswerSchema = z.discriminatedUnion("type", [
   subqScoreAnswerSchema,
 ]);
 
-export const subqAnswersSchema = z.record(z.string(), subqAnswerSchema);
+export const subqAnswersSchema = z
+  .record(z.string().max(100), subqAnswerSchema)
+  .refine(
+    (value) => Object.keys(value).length <= subqMaxQuestions,
+    "Too many answers",
+  );
 
 export const subqDecisionResponseSchema = z.object({
-  model: z.string().min(1),
+  model: z
+    .string()
+    .min(1)
+    .max(200)
+    .regex(/^[A-Za-z0-9._:-]+$/, "Unexpected model identifier"),
   answers: subqAnswersSchema,
   usage: z
     .object({
@@ -225,13 +251,16 @@ export function createSubqHttpClient(options: {
 function subqErrorDetail(body: unknown): string {
   if (body && typeof body === "object" && "detail" in body) {
     const detail = (body as { detail?: unknown }).detail;
-    if (typeof detail === "string") return detail.slice(0, 300);
+    if (typeof detail === "string")
+      return detail.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 300);
     if (detail && typeof detail === "object") {
       const errorType = (detail as { error_type?: unknown }).error_type;
       const message = (detail as { message?: unknown }).message;
       if (typeof message === "string") {
         const prefix = typeof errorType === "string" ? `${errorType}: ` : "";
-        return `${prefix}${message}`.slice(0, 300);
+        return `${prefix}${message}`
+          .replace(/[\u0000-\u001f\u007f]/g, " ")
+          .slice(0, 300);
       }
     }
   }

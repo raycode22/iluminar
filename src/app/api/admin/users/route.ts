@@ -21,7 +21,6 @@ import {
   handleApiError,
   recordAuditEvent,
   requireAdministratorApi,
-  requirePermission,
   validateMutationOrigin,
 } from "@/server/api";
 
@@ -119,7 +118,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const csrf = validateMutationOrigin(request);
   if (csrf) return csrf;
-  const authorization = await requirePermission(request, "users.manage");
+  const authorization = await requireAdministratorApi(request);
   if (!authorization.ok) return authorization.response;
 
   try {

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { verifySourceFeed } from "@/modules/source-directory/verify-feed";
-import { hashRequestContext } from "@/modules/auth/session";
+import { clientAddressHash } from "@/modules/auth/session";
 import {
   handleApiError,
   requirePermission,
@@ -55,8 +55,7 @@ export async function POST(
     }
     const result = await verifySourceFeed(entry.endpointId, {
       userId: authorization.user.id,
-      ipHash:
-        hashRequestContext(request.headers.get("x-forwarded-for")) ?? null,
+      ipHash: clientAddressHash(request) ?? null,
     });
     if (result.kind === "not_found") {
       return Response.json(

@@ -15,7 +15,7 @@ export default async function StoriesPage({
       <PageIntro
         eyebrow="Layer 2 · Coverage comparison"
         title="Stories"
-        description="Story files group articles about a developing event. Grouping is explainable and correctable; it is not a verified event identity, and a single-publisher file does not establish independent coverage."
+        description="Coverage files group articles about a developing event. Grouping is explainable and correctable; it is not a verified event identity, and a single-publisher file does not establish independent coverage."
       />
       <RealStories search={search} />
     </div>

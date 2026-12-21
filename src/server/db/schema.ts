@@ -7,6 +7,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -2371,5 +2372,208 @@ export const agentCallReservations = pgTable(
   (table) => [
     index("agent_call_reservations_expiry_idx").on(table.expiresAt),
     index("agent_call_reservations_holder_idx").on(table.holder),
+  ],
+);
+
+export const researchFindingTypeEnum = pgEnum("research_finding_type", [
+  "ownership",
+  "affiliation",
+  "funding",
+  "syndication",
+  "conflict_disclosure",
+  "identity",
+  "other",
+]);
+
+export const researchFindingStatusEnum = pgEnum("research_finding_status", [
+  "proposed",
+  "needs_more_evidence",
+  "escalated",
+  "verified",
+  "rejected",
+]);
+
+// Research findings are proposals, never confirmed relationships. Evidence
+// items link back through their provenance JSON (`researchFindingId`), and a
+// finding is superseded by appending a revision rather than editing history.
+export const researchFindings = pgTable(
+  "research_findings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    subjectEntityId: uuid("subject_entity_id")
+      .notNull()
+      .references(() => entities.id),
+    findingType: researchFindingTypeEnum("finding_type").notNull(),
+    proposedRelationshipType: varchar("proposed_relationship_type", {
+      length: 100,
+    }),
+    proposedRelatedEntityId: uuid("proposed_related_entity_id").references(
+      () => entities.id,
+    ),
+    summary: text("summary").notNull(),
+    methodologyVersion: varchar("methodology_version", {
+      length: 80,
+    }).notNull(),
+    researcherLabel: varchar("researcher_label", { length: 200 }).notNull(),
+    researcherUserId: uuid("researcher_user_id").references(() => users.id),
+    status: researchFindingStatusEnum("status").notNull().default("proposed"),
+    statusReason: text("status_reason"),
+    supersedesId: uuid("supersedes_id").references(
+      (): AnyPgColumn => researchFindings.id,
+      { onDelete: "set null" },
+    ),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("research_findings_subject_idx").on(table.subjectEntityId),
+    index("research_findings_status_idx").on(table.status),
+    index("research_findings_type_idx").on(table.findingType),
+    index("research_findings_related_idx").on(table.proposedRelatedEntityId),
+    uniqueIndex("research_findings_supersedes_unique_idx")
+      .on(table.supersedesId)
+      .where(sql`${table.supersedesId} is not null`),
+  ],
+);
+
+export const researchFindingDependencies = pgTable(
+  "research_finding_dependencies",
+  {
+    findingId: uuid("finding_id")
+      .notNull()
+      .references(() => researchFindings.id, { onDelete: "cascade" }),
+    dependsOnFindingId: uuid("depends_on_finding_id")
+      .notNull()
+      .references(() => researchFindings.id, { onDelete: "cascade" }),
+    reason: varchar("reason", { length: 40 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("research_finding_dependencies_pk").on(
+      table.findingId,
+      table.dependsOnFindingId,
+      table.reason,
+    ),
+    index("research_finding_dependencies_finding_idx").on(table.findingId),
+    index("research_finding_dependencies_depends_idx").on(
+      table.dependsOnFindingId,
+    ),
+  ],
+);
+
+// Reader personal library. These tables store a reader's own selections only;
+// they never change publisher records or analytical evidence.
+
+export const savedContentItems = pgTable(
+  "saved_content_items",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    contentItemId: uuid("content_item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    savedAt: timestamp("saved_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "saved_content_items_pk",
+      columns: [table.userId, table.contentItemId],
+    }),
+    index("saved_content_items_user_saved_idx").on(table.userId, table.savedAt),
+    index("saved_content_items_content_idx").on(table.contentItemId),
+  ],
+);
+
+export const savedStories = pgTable(
+  "saved_stories",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    storyClusterId: uuid("story_cluster_id")
+      .notNull()
+      .references(() => storyClusters.id, { onDelete: "cascade" }),
+    savedAt: timestamp("saved_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "saved_stories_pk",
+      columns: [table.userId, table.storyClusterId],
+    }),
+    index("saved_stories_user_saved_idx").on(table.userId, table.savedAt),
+    index("saved_stories_story_idx").on(table.storyClusterId),
+  ],
+);
+
+/**
+ * Follows a publisher-supplied category label as stored on `content_items`.
+ * Categories are free text, not a controlled taxonomy, so the value is kept
+ * trimmed but otherwise as the reader supplied it and compared case-insensitively.
+ */
+export const followedCategories = pgTable(
+  "followed_categories",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    category: varchar("category", { length: 200 }).notNull(),
+    followedAt: timestamp("followed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "followed_categories_pk",
+      columns: [table.userId, table.category],
+    }),
+    index("followed_categories_user_followed_idx").on(
+      table.userId,
+      table.followedAt,
+    ),
+    uniqueIndex("followed_categories_user_lower_category_idx").on(
+      table.userId,
+      sql`lower(${table.category})`,
+    ),
+  ],
+);
+
+/**
+ * Follows a publisher attribution name. The name is whatever the stored sample
+ * attributes an article to (provider provenance first, then the collection
+ * endpoint owner); it is not a verified legal identity or ownership record.
+ * Compare case-insensitively.
+ */
+export const followedPublishers = pgTable(
+  "followed_publishers",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    publisherName: varchar("publisher_name", { length: 300 }).notNull(),
+    followedAt: timestamp("followed_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: "followed_publishers_pk",
+      columns: [table.userId, table.publisherName],
+    }),
+    index("followed_publishers_user_followed_idx").on(
+      table.userId,
+      table.followedAt,
+    ),
+    uniqueIndex("followed_publishers_user_lower_name_idx").on(
+      table.userId,
+      sql`lower(${table.publisherName})`,
+    ),
   ],
 );

@@ -3,8 +3,9 @@ import { ZodError } from "zod";
 import { env } from "@/server/env";
 import { db } from "@/server/db";
 import { auditEvents } from "@/server/db/schema";
-import { getSession, hashRequestContext } from "@/modules/auth/session";
+import { clientAddressHash, getSession } from "@/modules/auth/session";
 import { roleHasPermission } from "@/modules/auth/roles";
+import { decideMutationOrigin } from "@/modules/auth/request-origin";
 import type { AuthenticatedUser } from "@/modules/auth/session";
 
 export function apiError(
@@ -19,6 +20,47 @@ export function apiError(
   );
 }
 
+/** Bounded JSON body limit for auth, account, and administration routes. */
+export const MAX_JSON_BODY_BYTES = 256 * 1024;
+
+export class InvalidJsonBodyError extends Error {
+  constructor() {
+    super("Request body is not valid JSON");
+    this.name = "InvalidJsonBodyError";
+  }
+}
+
+export class RequestBodyTooLargeError extends Error {
+  constructor() {
+    super("Request body exceeds the accepted limit");
+    this.name = "RequestBodyTooLargeError";
+  }
+}
+
+/**
+ * Reads a JSON request body with a hard size cap so an unauthenticated caller
+ * cannot force unbounded buffering. Malformed JSON is a client error, not a
+ * server failure.
+ */
+export async function readJsonBody(
+  request: Request,
+  maxBytes: number = MAX_JSON_BODY_BYTES,
+): Promise<unknown> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    throw new RequestBodyTooLargeError();
+  }
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > maxBytes) {
+    throw new RequestBodyTooLargeError();
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new InvalidJsonBodyError();
+  }
+}
+
 export function handleApiError(error: unknown) {
   if (error instanceof ZodError) {
     return apiError(
@@ -27,6 +69,21 @@ export function handleApiError(error: unknown) {
       "Request validation failed",
       error.issues,
     );
+  }
+  if (error instanceof InvalidJsonBodyError) {
+    return apiError(400, "INVALID_JSON", "Request body must be valid JSON");
+  }
+  if (error instanceof RequestBodyTooLargeError) {
+    return apiError(
+      413,
+      "PAYLOAD_TOO_LARGE",
+      "Request body exceeds the accepted limit",
+    );
+  }
+  // `request.json()` throws SyntaxError for malformed JSON: a client error,
+  // never a 500.
+  if (error instanceof SyntaxError && /json/i.test(error.message)) {
+    return apiError(400, "INVALID_JSON", "Request body must be valid JSON");
   }
   console.error("Unhandled API error", {
     name: error instanceof Error ? error.name : "Unknown",
@@ -80,31 +137,55 @@ export async function requireAdministratorApi(
   return authorization;
 }
 
-export function validateMutationOrigin(request: Request): NextResponse | null {
-  if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
-    return null;
+/**
+ * Claim-administration API guard. Administrators and editors may administer
+ * claim records; reviewers keep `editorial.mutate` for assessment proposals
+ * elsewhere but cannot administer the claim lifecycle. Returns 401 when
+ * unauthenticated and 403 for every other ineligible role.
+ */
+export async function requireAdministratorOrEditorApi(
+  request: Request,
+): Promise<
+  { ok: true; user: AuthenticatedUser } | { ok: false; response: NextResponse }
+> {
+  const authorization = await requirePermission(request, "editorial.mutate");
+  if (!authorization.ok) return authorization;
+  const { role } = authorization.user;
+  if (role !== "administrator" && role !== "editor") {
+    return {
+      ok: false,
+      response: apiError(
+        403,
+        "FORBIDDEN",
+        "Administrator or editor role is required",
+      ),
+    };
   }
-  if (env.NODE_ENV !== "production") return null;
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("host");
-  if (!origin || !host) {
+  return authorization;
+}
+
+export function validateMutationOrigin(request: Request): NextResponse | null {
+  const decision = decideMutationOrigin({
+    method: request.method,
+    origin: request.headers.get("origin"),
+    host: request.headers.get("host") ?? "",
+    requestUrl: request.url,
+    forwardedProto: request.headers.get("x-forwarded-proto"),
+    allowedOrigin: env.ILUMINAR_APP_ORIGIN ?? null,
+    production: env.NODE_ENV === "production",
+  });
+  if (decision.allowed) return null;
+  if (decision.reason === "missing-origin") {
     return apiError(403, "CSRF_REJECTED", "A same-origin request is required");
   }
-  try {
-    const originUrl = new URL(origin);
-    const expectedOrigin =
-      env.ILUMINAR_APP_ORIGIN ?? `${originUrl.protocol}//${host}`;
-    if (originUrl.origin !== new URL(expectedOrigin).origin) {
-      return apiError(
-        403,
-        "CSRF_REJECTED",
-        "Cross-origin mutation is not permitted",
-      );
-    }
-  } catch {
-    return apiError(403, "CSRF_REJECTED", "The request origin is invalid");
+  if (decision.reason === "opaque-origin") {
+    return apiError(403, "CSRF_REJECTED", "Opaque request origins are denied");
   }
-  return null;
+  return apiError(
+    403,
+    "CSRF_REJECTED",
+    "Cross-origin mutation is not permitted",
+  );
 }
 
 export async function recordAuditEvent(
@@ -121,6 +202,6 @@ export async function recordAuditEvent(
     targetType,
     targetId,
     metadata,
-    ipHash: hashRequestContext(request.headers.get("x-forwarded-for")),
+    ipHash: clientAddressHash(request),
   });
 }

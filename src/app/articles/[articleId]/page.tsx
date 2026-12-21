@@ -14,8 +14,14 @@ import {
 } from "@/modules/articles/queries";
 import { normalizePublisherName } from "@/modules/sources/identity";
 import { listProviderProvenanceForArticle } from "@/modules/reader/queries";
-import { HonestState, PublisherMark } from "@/components/reader";
+import {
+  HonestState,
+  PublisherMark,
+  plainReviewStatus,
+} from "@/components/reader";
 import { FramingAnalysisControl } from "@/components/framing-analysis-control";
+import { LibrarySaveControl } from "@/components/library-save-control";
+import { getPageSession } from "@/modules/auth/page-access";
 import { FramingAnalysisPanel } from "@/components/framing-analysis";
 import { getArticleFramingView } from "@/modules/framing/assessment";
 import { listClaimsForContentItem } from "@/modules/claims/record";
@@ -31,18 +37,6 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function plainReviewStatus(value: string) {
-  const labels: Record<string, string> = {
-    draft: "Draft",
-    under_review: "Being examined",
-    reviewed: "Reviewed",
-    disputed: "Disputed",
-    corrected: "Corrected",
-    superseded: "Updated assessment",
-  };
-  return labels[value] ?? value.replaceAll("_", " ");
-}
-
 export default async function ArticleDetailPage({
   params,
 }: {
@@ -53,6 +47,7 @@ export default async function ArticleDetailPage({
     .uuid()
     .safeParse((await params).articleId);
   if (!parsed.success) notFound();
+  const viewer = await getPageSession();
 
   let row: Awaited<ReturnType<typeof getRealArticle>>;
   try {
@@ -143,30 +138,30 @@ export default async function ArticleDetailPage({
       : framingView.state === "not_analyzed"
         ? "Not analyzed"
         : framingView.state === "not_grouped"
-          ? "No story file"
+          ? "No coverage file"
           : "Unavailable";
   const glanceItems = [
     {
       label: "Philippine relevance",
       value: relevance ? relevance.replaceAll("_", " ") : "Not assessed",
-      detail: "Classifier state",
+      detail: "Automatic check",
       href: "#relevance-details",
     },
     {
       label: "Framing analysis",
       value: framingState,
-      detail: "Machine assessment",
+      detail: "Automated draft",
       href: "#framing-details",
     },
     {
       label: "Story membership",
-      value: row.storyId ? (row.storyTitle ?? "Grouped") : "Ungrouped",
-      detail: row.storyId ? "Coverage file" : "No story file",
+      value: row.storyId ? (row.storyTitle ?? "Grouped") : "No coverage file",
+      detail: row.storyId ? "Coverage file" : "Not grouped yet",
       href: "#record-details",
     },
     {
-      label: "Provider provenance",
-      value: `${providerRecords.length} observation${
+      label: "Where it came from",
+      value: `${providerRecords.length} provider observation${
         providerRecords.length === 1 ? "" : "s"
       }`,
       detail: row.providerKey
@@ -175,7 +170,7 @@ export default async function ArticleDetailPage({
       href: "#provenance-details",
     },
     {
-      label: "Publisher identity",
+      label: "Publisher name basis",
       value: publisherIdentityLabel,
       detail: row.publisherDomain ?? row.publisherName,
       href: "#record-details",
@@ -255,6 +250,12 @@ export default async function ArticleDetailPage({
                   Open coverage file
                 </Link>
               ) : null}
+              <LibrarySaveControl
+                kind="article"
+                id={row.article.id}
+                signedIn={viewer !== null}
+                signInNext={`/articles/${row.article.id}`}
+              />
             </div>
           </header>
 
@@ -331,7 +332,7 @@ export default async function ArticleDetailPage({
                         {row.storyTitle ?? "Coverage file"}
                       </Link>
                     ) : (
-                      "Ungrouped"
+                      "No coverage file yet"
                     )}
                   </dd>
                 </div>
@@ -484,7 +485,7 @@ export default async function ArticleDetailPage({
                   <dd>{relevance?.replaceAll("_", " ") ?? "Not assessed"}</dd>
                 </div>
                 <div>
-                  <dt>AI relevance confidence</dt>
+                  <dt>Automatic relevance confidence</dt>
                   <dd>
                     {row.article.relevanceConfidence !== null
                       ? `${row.article.relevanceConfidence}% (not a truth score)`
@@ -521,10 +522,15 @@ export default async function ArticleDetailPage({
                       <p>
                         From {review.previousClassification ?? "unassessed"} ·{" "}
                         {formatManilaDate(review.reviewedAt)} ·{" "}
-                        {review.reviewerLabel} · method{" "}
-                        {review.methodologyVersion}
+                        {review.reviewerLabel}
                       </p>
                       <p>{review.rationale}</p>
+                      <details className="reader-subpanel">
+                        <summary>Technical record</summary>
+                        <p>
+                          Review method version: {review.methodologyVersion}
+                        </p>
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -558,8 +564,8 @@ export default async function ArticleDetailPage({
                         {record.publisherDomain
                           ? ` (${record.publisherDomain})`
                           : ""}{" "}
-                        · disposition {record.disposition.replaceAll("_", " ")}{" "}
-                        · {formatManilaDate(record.fetchedAt)}
+                        · status {record.disposition.replaceAll("_", " ")} ·{" "}
+                        {formatManilaDate(record.fetchedAt)}
                       </p>
                     </li>
                   ))}
@@ -609,8 +615,11 @@ export default async function ArticleDetailPage({
                 </ul>
               )}
 
-              <h3 className="reader-panel-subheading">Record fingerprint</h3>
-              <p className="fingerprint">{row.article.fingerprint}</p>
+              <details className="reader-subpanel">
+                <summary>Technical record</summary>
+                <h3 className="reader-panel-subheading">Record fingerprint</h3>
+                <p className="fingerprint">{row.article.fingerprint}</p>
+              </details>
             </div>
           </details>
         </article>
@@ -658,7 +667,7 @@ export default async function ArticleDetailPage({
                     {row.storyTitle ?? "Open story"}
                   </Link>
                 ) : (
-                  "Ungrouped"
+                  "No coverage file yet"
                 )}
               </dd>
             </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listReaderStories } from "@/modules/reader/queries";
 import { listReviewCandidates } from "@/modules/articles/queries";
 import { EmptyState, SectionHeading, StoryCard } from "@/components/reader";
+import { observedSpanMs } from "@/components/reader-charts";
 import { formatManilaDate } from "@/lib/presentation";
 
 export async function RealStories({ search = "" }: { search?: string }) {
@@ -21,11 +22,18 @@ export async function RealStories({ search = "" }: { search?: string }) {
     );
   }
 
+  const maxSpanMs = Math.max(
+    0,
+    ...stories.map((story) =>
+      observedSpanMs(story.earliestPublished, story.latestPublished),
+    ),
+  );
+
   return (
     <>
       <form className="search-form" role="search" action="/stories">
         <label className="sr-only" htmlFor="story-search">
-          Search story files
+          Search coverage files
         </label>
         <input
           className="input input-bordered"
@@ -45,23 +53,25 @@ export async function RealStories({ search = "" }: { search?: string }) {
           id="story-files-heading"
           eyebrow={
             search
-              ? `${stories.length} matching story file${stories.length === 1 ? "" : "s"}`
-              : `${stories.length} story file${stories.length === 1 ? "" : "s"}`
+              ? `${stories.length} matching coverage file${stories.length === 1 ? "" : "s"}`
+              : `${stories.length} coverage file${stories.length === 1 ? "" : "s"}`
           }
-          title={search ? `Stories matching “${search}”` : "Latest story files"}
+          title={
+            search ? `Stories matching “${search}”` : "Latest coverage files"
+          }
           href={search ? "/stories" : undefined}
           linkLabel="Clear search"
         />
         {stories.length === 0 ? (
-          <EmptyState title="No story files match">
+          <EmptyState title="No coverage files match">
             {search
-              ? "Try a different headline term. Story files are grouped from persisted articles only."
+              ? "Try a different headline term. Coverage files are grouped from stored articles only."
               : "Stories are created when ingested articles are grouped by the explainable matcher."}
           </EmptyState>
         ) : (
           <div className="story-grid">
             {stories.map((story) => (
-              <StoryCard key={story.id} story={story} />
+              <StoryCard key={story.id} story={story} maxSpanMs={maxSpanMs} />
             ))}
           </div>
         )}
@@ -77,7 +87,7 @@ export async function RealStories({ search = "" }: { search?: string }) {
           <EmptyState title="No uncertain story matches">
             Every automatic grouping decision so far is either confidently
             matched or below the review band. Manual corrections remain
-            available inside each story file.
+            available inside each coverage file.
           </EmptyState>
         ) : (
           <ul className="evidence-list">
@@ -87,10 +97,20 @@ export async function RealStories({ search = "" }: { search?: string }) {
                   {candidate.articleTitle}
                 </Link>
                 <p>
-                  Candidate for <strong>{candidate.storyTitle}</strong> · score{" "}
-                  {candidate.score} · {candidate.rationale} · method{" "}
-                  {candidate.methodVersion} ·{" "}
+                  Possible match for <strong>{candidate.storyTitle}</strong> ·{" "}
                   {formatManilaDate(candidate.createdAt)}
+                </p>
+                <p>{candidate.rationale}</p>
+                <details className="reader-subpanel">
+                  <summary>Technical record</summary>
+                  <p>
+                    Match score {candidate.score} of 100 · matching method{" "}
+                    {candidate.methodVersion} · candidate{" "}
+                    {candidate.candidateId}
+                  </p>
+                </details>
+                <p className="method-note">
+                  A candidate is a proposal for review, not a confirmed match.
                 </p>
               </li>
             ))}

@@ -15,14 +15,21 @@ export type ApiMethodExpectation = {
    * `optional-session`: the handler stays public but unlocks extra fields only
    * when the caller holds `content.read`.
    */
-  auth: "public" | "session" | "optional-session" | "permission";
+  auth:
+    | "public"
+    | "session"
+    | "optional-session"
+    | "optional-session-public"
+    | "permission";
   /** Required when `auth` is `permission`. */
   permission?: string;
   /**
    * Optional guard used instead of a bare permission check. `administrator`
-   * means the handler calls `requireAdministratorApi`.
+   * means the handler calls `requireAdministratorApi`;
+   * `administrator-or-editor` means it calls
+   * `requireAdministratorOrEditorApi`.
    */
-  guard?: "administrator";
+  guard?: "administrator" | "administrator-or-editor";
   /** Mutations must validate the request origin before doing any work. */
   csrf?: boolean;
   /** Path parameters that must be parsed with `z.string().uuid()`. */
@@ -60,6 +67,57 @@ export const apiRouteMatrix: readonly ApiRouteExpectation[] = [
     },
   },
   {
+    path: "/api/admin/claims/[claimId]",
+    file: "src/app/api/admin/claims/[claimId]/route.ts",
+    methods: {
+      GET: {
+        auth: "permission",
+        permission: "editorial.mutate",
+        guard: "administrator-or-editor",
+        uuidParams: ["claimId"],
+      },
+    },
+  },
+  {
+    path: "/api/admin/claims/[claimId]/assessments",
+    file: "src/app/api/admin/claims/[claimId]/assessments/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "editorial.mutate",
+        guard: "administrator-or-editor",
+        csrf: true,
+        uuidParams: ["claimId"],
+      },
+    },
+  },
+  {
+    path: "/api/admin/claims/[claimId]/evidence",
+    file: "src/app/api/admin/claims/[claimId]/evidence/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "editorial.mutate",
+        guard: "administrator-or-editor",
+        csrf: true,
+        uuidParams: ["claimId"],
+      },
+    },
+  },
+  {
+    path: "/api/admin/claims/[claimId]/reassess",
+    file: "src/app/api/admin/claims/[claimId]/reassess/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "editorial.mutate",
+        guard: "administrator-or-editor",
+        csrf: true,
+        uuidParams: ["claimId"],
+      },
+    },
+  },
+  {
     path: "/api/admin/evidence",
     file: "src/app/api/admin/evidence/route.ts",
     methods: {
@@ -79,7 +137,13 @@ export const apiRouteMatrix: readonly ApiRouteExpectation[] = [
   {
     path: "/api/admin/audit",
     file: "src/app/api/admin/audit/route.ts",
-    methods: { GET: { auth: "permission", permission: "users.manage" } },
+    methods: {
+      GET: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+      },
+    },
   },
   {
     path: "/api/admin/overview",
@@ -301,6 +365,92 @@ export const apiRouteMatrix: readonly ApiRouteExpectation[] = [
     },
   },
   {
+    path: "/api/admin/practice",
+    file: "src/app/api/admin/practice/route.ts",
+    methods: {
+      GET: {
+        auth: "permission",
+        permission: "editorial.mutate",
+        guard: "administrator-or-editor",
+      },
+      POST: {
+        auth: "permission",
+        permission: "editorial.mutate",
+        guard: "administrator-or-editor",
+        csrf: true,
+      },
+    },
+  },
+  {
+    path: "/api/admin/practice/[assessmentId]/review",
+    file: "src/app/api/admin/practice/[assessmentId]/review/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "editorial.mutate",
+        guard: "administrator-or-editor",
+        csrf: true,
+        uuidParams: ["assessmentId"],
+      },
+    },
+  },
+  {
+    path: "/api/admin/research",
+    file: "src/app/api/admin/research/route.ts",
+    methods: {
+      GET: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+      },
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+      },
+    },
+  },
+  {
+    path: "/api/admin/research/[findingId]/review",
+    file: "src/app/api/admin/research/[findingId]/review/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+        uuidParams: ["findingId"],
+      },
+    },
+  },
+  {
+    path: "/api/admin/research/[findingId]/escalate",
+    file: "src/app/api/admin/research/[findingId]/escalate/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+        uuidParams: ["findingId"],
+      },
+    },
+  },
+  {
+    path: "/api/admin/research/[findingId]/propose-orientation",
+    file: "src/app/api/admin/research/[findingId]/propose-orientation/route.ts",
+    methods: {
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+        uuidParams: ["findingId"],
+      },
+    },
+  },
+  {
     path: "/api/admin/users",
     file: "src/app/api/admin/users/route.ts",
     methods: {
@@ -309,7 +459,12 @@ export const apiRouteMatrix: readonly ApiRouteExpectation[] = [
         permission: "users.manage",
         guard: "administrator",
       },
-      POST: { auth: "permission", permission: "users.manage", csrf: true },
+      POST: {
+        auth: "permission",
+        permission: "users.manage",
+        guard: "administrator",
+        csrf: true,
+      },
     },
   },
   {
@@ -525,6 +680,92 @@ export const apiRouteMatrix: readonly ApiRouteExpectation[] = [
     path: "/api/articles/relevance-reviews",
     file: "src/app/api/articles/relevance-reviews/route.ts",
     methods: { GET: { auth: "permission", permission: "content.read" } },
+  },
+  {
+    path: "/api/auth/register",
+    file: "src/app/api/auth/register/route.ts",
+    methods: { POST: { auth: "public", csrf: true } },
+  },
+  {
+    path: "/api/account/profile",
+    file: "src/app/api/account/profile/route.ts",
+    methods: {
+      GET: { auth: "session" },
+      PATCH: { auth: "session", csrf: true },
+    },
+  },
+  {
+    path: "/api/account/password",
+    file: "src/app/api/account/password/route.ts",
+    methods: { POST: { auth: "session", csrf: true } },
+  },
+  {
+    path: "/api/account/export",
+    file: "src/app/api/account/export/route.ts",
+    methods: { GET: { auth: "session" } },
+  },
+  {
+    path: "/api/account/delete",
+    file: "src/app/api/account/delete/route.ts",
+    methods: { POST: { auth: "session", csrf: true } },
+  },
+  {
+    path: "/api/account/feedback",
+    file: "src/app/api/account/feedback/route.ts",
+    methods: { POST: { auth: "optional-session-public", csrf: true } },
+  },
+  {
+    path: "/api/account/library",
+    file: "src/app/api/account/library/route.ts",
+    methods: { GET: { auth: "session" } },
+  },
+  {
+    path: "/api/account/library/articles/[contentItemId]",
+    file: "src/app/api/account/library/articles/[contentItemId]/route.ts",
+    methods: {
+      POST: {
+        auth: "session",
+        csrf: true,
+        uuidParams: ["contentItemId"],
+      },
+      DELETE: {
+        auth: "session",
+        csrf: true,
+        uuidParams: ["contentItemId"],
+      },
+    },
+  },
+  {
+    path: "/api/account/library/stories/[storyClusterId]",
+    file: "src/app/api/account/library/stories/[storyClusterId]/route.ts",
+    methods: {
+      POST: {
+        auth: "session",
+        csrf: true,
+        uuidParams: ["storyClusterId"],
+      },
+      DELETE: {
+        auth: "session",
+        csrf: true,
+        uuidParams: ["storyClusterId"],
+      },
+    },
+  },
+  {
+    path: "/api/account/library/categories",
+    file: "src/app/api/account/library/categories/route.ts",
+    methods: {
+      POST: { auth: "session", csrf: true },
+      DELETE: { auth: "session", csrf: true },
+    },
+  },
+  {
+    path: "/api/account/library/publishers",
+    file: "src/app/api/account/library/publishers/route.ts",
+    methods: {
+      POST: { auth: "session", csrf: true },
+      DELETE: { auth: "session", csrf: true },
+    },
   },
   {
     path: "/api/auth/login",

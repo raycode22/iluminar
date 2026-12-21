@@ -22,6 +22,7 @@ import {
   nextCircuit,
   providerBlockReason,
   type CircuitState,
+  type ProviderRuntimeState,
 } from "@/modules/providers/scheduler";
 import {
   createProviderFetch,
@@ -152,6 +153,7 @@ function runtimeState(input: {
   cooldownUntil: Date | null;
   remaining: number | null;
   limit: number | null;
+  resetAt: Date | null;
 }) {
   return {
     providerKey: input.providerKey,
@@ -165,6 +167,7 @@ function runtimeState(input: {
     cooldownUntil: input.cooldownUntil,
     remainingQuota: input.remaining,
     quotaLimit: input.limit,
+    quotaResetAt: input.resetAt,
   };
 }
 
@@ -191,27 +194,31 @@ export async function collectFromProvider(
     .limit(1);
   const state = await ensureState(providerKey);
   const quota = await latestQuota(providerKey);
+  const eligibility: ProviderRuntimeState["eligibility"] =
+    (configuration?.eligibility ?? adapter.productionEligible) ===
+    "production_eligible"
+      ? "production_eligible"
+      : "development_only";
   const current = runtimeState({
     providerKey,
     enabled: configuration?.enabled ?? false,
-    eligibility:
-      (configuration?.eligibility ?? adapter.productionEligible)
-        ? "production_eligible"
-        : "development_only",
+    eligibility,
     circuitState: circuitForAttempt({
       providerKey,
       enabled: configuration?.enabled ?? false,
-      eligibility: "development_only",
+      eligibility,
       circuitState: state.circuitState as CircuitState,
       consecutiveFailures: state.consecutiveFailures,
       cooldownUntil: state.cooldownUntil,
       remainingQuota: quota?.remaining ?? null,
       quotaLimit: quota?.quotaLimit ?? null,
+      quotaResetAt: quota?.resetAt ?? null,
     }),
     consecutiveFailures: state.consecutiveFailures,
     cooldownUntil: state.cooldownUntil,
     remaining: quota?.remaining ?? null,
     limit: quota?.quotaLimit ?? null,
+    resetAt: quota?.resetAt ?? null,
   });
   const skip = async (
     errorCode: string,
@@ -655,8 +662,8 @@ export async function collectFromProvider(
       .update(providerCollectionState)
       .set({
         pageCursor: page.nextPage,
-        lastWindowStart: page.nextPage ? windowStart : windowStart,
-        lastWindowEnd: page.nextPage ? windowEnd : windowEnd,
+        lastWindowStart: windowStart,
+        lastWindowEnd: windowEnd,
         lastSuccessfulAt: now,
         consecutiveFailures: updatedCircuit.consecutiveFailures,
         circuitState: updatedCircuit.circuitState,

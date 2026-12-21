@@ -7,6 +7,7 @@ import {
   PublisherMark,
   SectionHeading,
 } from "@/components/reader";
+import { MeterBar } from "@/components/reader-charts";
 
 export const dynamic = "force-dynamic";
 
@@ -101,9 +102,7 @@ export default async function PublishersPage() {
                       </span>
                     </span>
                   </div>
-                  <span className="publisher-bar" aria-hidden="true">
-                    <i style={{ width: `${Math.max(share, 4)}%` }} />
-                  </span>
+                  <MeterBar share={Math.max(share, 4)} />
                 </li>
               );
             })}
@@ -120,8 +119,8 @@ export default async function PublishersPage() {
         Provider-attributed names are not verified identities. A provider or
         feed may supply a display name that differs from a publisher&apos;s
         legal name, and several names may describe one organization. Counts are
-        persisted records at collection time, not an estimate of reach,
-        audience, or national coverage.
+        stored records at collection time, not an estimate of reach, audience,
+        or national coverage.
       </DataDisclosure>
     </div>
   );

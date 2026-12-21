@@ -61,7 +61,7 @@ function normalizeHeader(header: string): string {
     .toLowerCase();
 }
 
-function parseCsvRows(input: string): string[][] {
+export function parseCsvRows(input: string): string[][] {
   const contents = input.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
   let row: string[] = [];

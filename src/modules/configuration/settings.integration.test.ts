@@ -139,6 +139,11 @@ integrationDescribe("configuration settings", () => {
   it("rolls back to a prior history entry and audits the change", async () => {
     if (!testDb) throw new Error("TEST_DATABASE_URL is required");
     const entryIds: string[] = [];
+    // Other files share this database, so assert relative to the baseline
+    // rather than assuming an empty history for the path.
+    const baseline = (
+      await listConfigurationHistory("registration.policy", 1000)
+    ).length;
     try {
       const first = await setConfigurationValue({
         path: "registration.policy",
@@ -153,8 +158,8 @@ integrationDescribe("configuration settings", () => {
       });
       expect(await getConfigurationValue("registration.policy")).toBe("open");
       const history = await listConfigurationHistory("registration.policy", 10);
-      expect(history).toHaveLength(2);
-      const firstChange = history[1]!;
+      expect(history).toHaveLength(baseline + 2);
+      const firstChange = history[baseline + 1]!;
       const rollback = await rollbackConfiguration({
         path: "registration.policy",
         historyId: firstChange.id,
@@ -162,7 +167,7 @@ integrationDescribe("configuration settings", () => {
       expect(rollback.changed).toBe(true);
       expect(await getConfigurationValue("registration.policy")).toBe("closed");
       const after = await listConfigurationHistory("registration.policy", 10);
-      expect(after).toHaveLength(3);
+      expect(after).toHaveLength(baseline + 3);
       expect(after[0]?.changeReason).toContain("Rollback");
       const audits = await testDb
         .select()

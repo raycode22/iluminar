@@ -324,4 +324,78 @@ describe("safe feed fetching", () => {
     });
     expect(request).toHaveBeenCalledTimes(2);
   });
+  it("refuses a denied collection host before resolving or connecting", async () => {
+    const resolve = vi.fn<SafeFetchDependencies["resolve"]>();
+    const request = vi.fn<SafeFetchDependencies["request"]>();
+    const dependencies = createDependencies(resolve, request);
+
+    for (const url of [
+      "https://gso.phivolcs.dost.gov.ph/feed.xml",
+      "https://data.gso.phivolcs.dost.gov.ph/feed.xml",
+      "https://GSO.Phivolcs.DOST.gov.PH./feed.xml",
+    ]) {
+      const result = await safeFetchFeedWithDependencies(url, {}, dependencies);
+      expect(result, url).toMatchObject({
+        ok: false,
+        status: null,
+        errorCode: "HOST_DENIED",
+      });
+    }
+    expect(resolve).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("refuses a redirect to a denied collection host", async () => {
+    const request = vi.fn(
+      async () =>
+        new UndiciResponse(null, {
+          status: 302,
+          headers: {
+            location: "https://gso.phivolcs.dost.gov.ph/feed.xml",
+          },
+        }),
+    );
+    const resolve = vi.fn(async () => [{ address: "8.8.8.8", family: 4 }]);
+
+    const result = await safeFetchFeedWithDependencies(
+      "https://news.example/feed.xml",
+      {},
+      createDependencies(resolve, request),
+    );
+
+    expect(result).toMatchObject({ ok: false, errorCode: "HOST_DENIED" });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("allows a Google News RSS URL while refusing the denied host", async () => {
+    const googleNewsUrl =
+      "https://news.google.com/rss/search?q=site%3Ainquirer.net&hl=en-PH&gl=PH&ceid=PH:en";
+    const request = vi.fn<SafeFetchDependencies["request"]>(
+      async () =>
+        new UndiciResponse("<rss/>", {
+          status: 200,
+          headers: { "content-type": "application/rss+xml" },
+        }),
+    );
+    const dependencies = createDependencies(
+      vi.fn(async () => [{ address: "8.8.8.8", family: 4 }]),
+      request,
+    );
+
+    const allowed = await safeFetchFeedWithDependencies(
+      googleNewsUrl,
+      {},
+      dependencies,
+    );
+    expect(allowed).toMatchObject({ ok: true, body: "<rss/>" });
+    expect(request.mock.calls[0][0].toString()).toBe(googleNewsUrl);
+
+    const denied = await safeFetchFeedWithDependencies(
+      "https://gso.phivolcs.dost.gov.ph/feed.xml",
+      {},
+      dependencies,
+    );
+    expect(denied).toMatchObject({ ok: false, errorCode: "HOST_DENIED" });
+  });
 });

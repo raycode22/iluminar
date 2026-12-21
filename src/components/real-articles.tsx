@@ -246,8 +246,8 @@ export function RealArticles({
       </div>
 
       <p className="method-note">
-        Real ingested records only. Synthetic demonstration fixtures are never
-        included in this list or its counts.
+        Collected records only. Demonstration examples are never included in
+        this list or its counts.
       </p>
 
       {error ? (
@@ -307,12 +307,12 @@ export function RealArticles({
           <strong>
             {hasFilters
               ? "No articles match these filters"
-              : "No real articles have been ingested yet"}
+              : "No articles have been collected yet"}
           </strong>
           <p>
             {hasFilters
               ? "Adjust the search or filters. Counts describe the stored sample only."
-              : "Controlled ingestion must be approved and run by an authorized operator."}
+              : "Collection must be approved and run by an authorized operator."}
           </p>
         </div>
       ) : null}

@@ -36,7 +36,14 @@ function classifyFeedFetchFailure(
   errorCode: string,
 ): VerificationState {
   if (status === 404 || status === 410) return "not_found";
-  if (status === 401 || status === 403 || errorCode === "INVALID_FEED_URL") {
+  if (
+    status === 401 ||
+    status === 403 ||
+    errorCode === "INVALID_FEED_URL" ||
+    // A host denied by the outbound policy is a deliberate refusal, never a
+    // transient network problem.
+    errorCode === "HOST_DENIED"
+  ) {
     return "blocked";
   }
   if (

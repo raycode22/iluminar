@@ -58,6 +58,30 @@ describe("provider rotation and circuit breakers", () => {
     expect(providerBlockReason(base)).toBeNull();
   });
 
+  it("does not keep blocking after the reported quota reset", () => {
+    const now = new Date("2026-12-19T10:00:00Z");
+    expect(
+      providerBlockReason(
+        {
+          ...base,
+          remainingQuota: 0,
+          quotaResetAt: new Date("2026-12-19T09:00:00Z"),
+        },
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      providerBlockReason(
+        {
+          ...base,
+          remainingQuota: 0,
+          quotaResetAt: new Date("2026-12-19T11:00:00Z"),
+        },
+        now,
+      ),
+    ).toBe("quota_exhausted");
+  });
+
   it("opens at the threshold and recovers through half-open", () => {
     let state = base;
     for (let attempt = 0; attempt < 5; attempt += 1) {
